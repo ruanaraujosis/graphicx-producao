@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { chatMessage, DEFAULT_CHAT_TEMPLATE, isChatNotAllowed, sendChatText } from "./shopee/chat";
 import { ShopeeError } from "./shopee/client";
 import { requireShopeeConfig } from "./shopee/config";
+import { isMissingInvoice, uploadInvoiceXml } from "./shopee/invoices";
 import { arrangeShipment, getTrackingNumber, type ShipMode } from "./shopee/logistics";
 import {
   boostItems,
@@ -420,6 +421,10 @@ export const handlers: Record<string, JobHandler> = {
     try {
       await arrangeShipment(config, creds, ref, shop.ship_mode as ShipMode, { onLog });
     } catch (e) {
+      if (isMissingInvoice(e))
+        throw new PermanentError(
+          "A Shopee só libera o envio com a nota fiscal: anexe o XML da NF-e no pedido.",
+        );
       // Erro de cadastro/transportadora: repetir não resolve.
       if (e instanceof Error && !(e instanceof ShopeeError)) throw new PermanentError(e.message);
       throw e;
@@ -443,6 +448,51 @@ export const handlers: Record<string, JobHandler> = {
         p_run_after: new Date(Date.now() + 2 * 60_000).toISOString(),
       });
     }
+  },
+
+  // Envia à Shopee o XML da NF-e anexado ao pedido (sem a nota, não sai etiqueta).
+  "invoice.upload": async ({ job, shop }) => {
+    const order = await shopOrder(shop, (job.payload as { order_id?: string }).order_id);
+    const db = admin();
+    const { data: invoice } = await db
+      .from("order_invoices")
+      .select("id, access_key, storage_path")
+      .eq("order_id", order.id)
+      .maybeSingle();
+    if (!invoice) throw new PermanentError("O pedido não tem nota anexada.");
+    const fail = async (message: string) => {
+      await db
+        .from("order_invoices")
+        .update({ status: "erro", error: message.slice(0, 500) })
+        .eq("id", invoice.id);
+      return new PermanentError(message);
+    };
+    const { data: file, error } = await db.storage
+      .from("notas-fiscais")
+      .download(invoice.storage_path);
+    if (error || !file) throw await fail("O arquivo da nota não foi encontrado. Anexe de novo.");
+    try {
+      await uploadInvoiceXml(
+        requireShopeeConfig(),
+        await shopCredentials(shop),
+        order.external_id,
+        new Uint8Array(await file.arrayBuffer()),
+        `NFe${invoice.access_key}.xml`,
+        { onLog: logger(shop) },
+      );
+    } catch (e) {
+      // Rede, token e instabilidade da Shopee: a fila tenta de novo. O resto é da nota.
+      const retry =
+        !(e instanceof ShopeeError) ||
+        e.isAuth ||
+        /^(network|http_5\d\d|error_server|error_database|error_network)$/.test(e.code);
+      if (retry) throw e;
+      throw await fail(`A Shopee recusou a nota: ${e.message}`);
+    }
+    await db
+      .from("order_invoices")
+      .update({ status: "enviada", sent_at: new Date().toISOString(), error: null })
+      .eq("id", invoice.id);
   },
 
   // Busca o código de rastreio (tenta de novo com espera crescente até sair).
