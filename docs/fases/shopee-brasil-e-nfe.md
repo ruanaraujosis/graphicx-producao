@@ -59,6 +59,14 @@ só quando houver emissão própria, Etapa D) nem `edt_from`/`edt_to` (o prazo j
 
 ### Etapa B: dados fiscais do produto
 
+**Situação (2026-12-07):** implementada. Produto ganhou CFOP para outro estado, CSOSN, origem (0 a 8)
+e unidade comercial (lista da Shopee); a variação ganhou GTIN. NCM, CEST e CFOP já existiam. O
+`add_item` envia `tax_info` e `gtin_code` ("00" sem GTIN; com variações, o GTIN vai em cada modelo
+do `init_tier_variation`). Publicar exige NCM. Ao salvar um produto já anunciado, a tarefa
+`listing.tax` atualiza o `tax_info` pelo `update_item` (o GTIN só em anúncio sem variações; o das
+variações publicadas não é atualizado). Não há "perfil tributário" separado: os campos ficam no
+produto, o que basta para uma gráfica no Simples.
+
 - Campos novos no produto/variação: NCM (8 dígitos), CEST (opcional), origem (0 a 8), unidade
   comercial, GTIN/EAN (opcional, "SEM GTIN" quando não houver).
 - Perfil tributário por gráfica (CFOP mesmo estado/outro estado, CSOSN ou CST conforme o regime),

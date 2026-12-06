@@ -106,8 +106,10 @@ describe("publicar na Shopee", () => {
       attribute_list: [{ attribute_id: 1, values: [{ value_id: 11 }] }],
       pre_order: { is_pre_order: true, days_to_ship: 7 },
       item_status: "NORMAL",
+      gtin_code: "00",
     });
     expect(body.image.image_id_list).toHaveLength(9);
+    expect("tax_info" in body).toBe(false);
   });
 
   it("anúncio com variações: menor preço no item e variações no init_tier_variation", () => {
@@ -122,10 +124,40 @@ describe("publicar na Shopee", () => {
         { name: "Variação", option_list: [{ option: "Branca" }, { option: "Preta" }] },
       ],
       model: [
-        { tier_index: [0], original_price: 39.9, model_sku: "CAN-B", seller_stock: [{ stock: 9 }] },
-        { tier_index: [1], original_price: 44.9, model_sku: "CAN-P", seller_stock: [{ stock: 3 }] },
+        {
+          tier_index: [0],
+          original_price: 39.9,
+          model_sku: "CAN-B",
+          seller_stock: [{ stock: 9 }],
+          gtin_code: "00",
+        },
+        {
+          tier_index: [1],
+          original_price: 44.9,
+          model_sku: "CAN-P",
+          seller_stock: [{ stock: 3 }],
+          gtin_code: "00",
+        },
       ],
     });
+  });
+
+  it("dados fiscais e GTIN vão no anúncio", () => {
+    const body = addItemBody({
+      ...base,
+      variants: [{ ...base.variants[0], gtin: "7891234567895" }],
+      tax: {
+        ncm: "49111090",
+        cest: null,
+        cfop: "5102",
+        cfop_other_state: "6102",
+        csosn: "102",
+        origin: 0,
+        measure_unit: "UN",
+      },
+    });
+    expect(body.gtin_code).toBe("7891234567895");
+    expect(body.tax_info).toMatchObject({ ncm: "49111090", same_state_cfop: "5102", origin: "0" });
   });
 
   it("nomes das opções: corta no limite e não repete", () => {
@@ -189,6 +221,7 @@ describe("publicar na Shopee", () => {
         logistics: [],
         images: 0,
         productActive: true,
+        ncm: null,
         variants: [{ sku: "A", price: 0, stock: null, weight_g: null }],
       }),
     ).toEqual([
@@ -197,6 +230,7 @@ describe("publicar na Shopee", () => {
       "Escolha a categoria da Shopee.",
       "Escolha pelo menos uma forma de envio.",
       "Cadastre pelo menos uma foto do produto.",
+      "Informe o NCM do produto (Dados fiscais): a Shopee usa na nota fiscal.",
       "Informe o peso da variação A.",
       "A variação A está sem preço.",
       "A variação A é sob encomenda e não tem ficha técnica: cadastre os insumos para calcular o estoque.",

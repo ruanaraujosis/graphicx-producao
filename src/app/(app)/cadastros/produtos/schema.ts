@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SALES_CHANNELS } from "@/lib/catalog/pricing";
+import { MEASURE_UNITS } from "@/lib/marketplaces/shopee/tax";
 import {
   bool,
   decimal,
@@ -37,6 +38,10 @@ export const productSchema = z.object({
   ncm: digitsOrNull(8, "NCM"),
   cest: digitsOrNull(7, "CEST"),
   cfop: digitsOrNull(4, "CFOP"),
+  cfop_other_state: digitsOrNull(4, "CFOP para outro estado"),
+  csosn: digitsOrNull(3, "CSOSN"),
+  origin: integer({ label: "Origem", min: 0, max: 8 }),
+  measure_unit: z.enum(MEASURE_UNITS, { error: "Escolha a unidade." }),
   active: bool,
 });
 
@@ -96,6 +101,17 @@ export const variantSchema = z.object({
   length_cm: decimal({ label: "Comprimento", min: 0, max: 1000, optional: true }),
   width_cm: decimal({ label: "Largura", min: 0, max: 1000, optional: true }),
   height_cm: decimal({ label: "Altura", min: 0, max: 1000, optional: true }),
+  /** GTIN/EAN (código de barras): 8, 12, 13 ou 14 dígitos; vazio = sem GTIN. */
+  gtin: z.preprocess(
+    (v) => {
+      const d = typeof v === "string" ? v.replace(/D/g, "") : "";
+      return d === "" ? null : d;
+    },
+    z
+      .string()
+      .regex(/^(d{8}|d{12,14})$/, "GTIN deve ter 8, 12, 13 ou 14 dígitos.")
+      .nullable(),
+  ),
   active: bool,
 });
 

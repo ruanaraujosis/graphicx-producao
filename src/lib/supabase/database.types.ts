@@ -2069,6 +2069,10 @@ export type Database = {
           ncm: string | null;
           cest: string | null;
           cfop: string | null;
+          cfop_other_state: string | null;
+          csosn: string | null;
+          measure_unit: string;
+          origin: number;
           active: boolean;
           created_at: string;
           updated_at: string;
@@ -2084,6 +2088,10 @@ export type Database = {
           ncm?: string | null;
           cest?: string | null;
           cfop?: string | null;
+          cfop_other_state?: string | null;
+          csosn?: string | null;
+          measure_unit?: string;
+          origin?: number;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -2099,6 +2107,10 @@ export type Database = {
           ncm?: string | null;
           cest?: string | null;
           cfop?: string | null;
+          cfop_other_state?: string | null;
+          csosn?: string | null;
+          measure_unit?: string;
+          origin?: number;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -2134,6 +2146,7 @@ export type Database = {
           length_cm: number | null;
           width_cm: number | null;
           height_cm: number | null;
+          gtin: string | null;
           active: boolean;
           created_at: string;
           updated_at: string;
@@ -2151,6 +2164,7 @@ export type Database = {
           length_cm?: number | null;
           width_cm?: number | null;
           height_cm?: number | null;
+          gtin?: string | null;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -2168,6 +2182,7 @@ export type Database = {
           length_cm?: number | null;
           width_cm?: number | null;
           height_cm?: number | null;
+          gtin?: string | null;
           active?: boolean;
           created_at?: string;
           updated_at?: string;

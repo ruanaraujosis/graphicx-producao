@@ -2,10 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
+import { admin } from "@/lib/marketplaces/store";
+import { processJobs } from "@/lib/marketplaces/worker";
 import { createClient } from "@/lib/supabase/server";
 import {
   ATTRIBUTE_KEYS,
@@ -17,6 +20,29 @@ import {
 } from "./schema";
 
 const productPath = (id: string) => `/cadastros/produtos/${id}`;
+
+/**
+ * Produto com anúncio na Shopee: os dados fiscais (e o GTIN) seguem para os anúncios.
+ * Chamar só depois de salvar com permissão; as lojas vêm pela sessão (RLS).
+ */
+async function syncListingTax(productId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("marketplace_listings")
+    .select("shop_id, product_variants!inner(product_id)")
+    .eq("product_variants.product_id", productId);
+  const shops = [...new Set((data ?? []).map((r) => r.shop_id))];
+  if (!shops.length) return;
+  for (const shop of shops) {
+    await admin().rpc("marketplace_enqueue", {
+      p_shop: shop,
+      p_kind: "listing.tax",
+      p_payload: { product_id: productId },
+      p_dedupe: `tax:${productId}`,
+    });
+  }
+  after(() => processJobs(5).catch(() => undefined));
+}
 
 /**
  * Estoque inicial de uma variação nova: uma entrada no histórico, no máximo uma por variação
@@ -81,6 +107,7 @@ export async function saveProduct(
       return { ok: false, error: `Produto criado, mas a variação não: ${variant.error}` };
     }
   }
+  if (result.ok && validId) await syncListingTax(validId.data);
   // Produto novo: vai direto para a tela dele, onde ficam variações, ficha e fotos.
   if (result.ok && !validId) redirect(productPath(result.data.id));
   return result;
@@ -118,6 +145,7 @@ export async function saveVariant(
       fallback: "Não foi possível salvar a variação.",
     },
   });
+  if (result.ok && variant) await syncListingTax(product.data);
   if (!result.ok || variant) return result;
   const note = await recordInitialStock(result.data.id, initial_stock);
   return { ...result, message: result.message + note };
