@@ -40,6 +40,16 @@ export type ShopeeOrder = {
   cancel_reason?: string;
   item_list?: ShopeeOrderItem[];
   package_list?: { package_number?: string }[];
+  /** Só Brasil: situação da NF-e que a Shopee recebeu para o pedido. */
+  invoice_data?: InvoiceData | null;
+};
+
+export type InvoiceData = {
+  number?: string;
+  access_key?: string;
+  /** valid: nota aceita; pending: aguardando a nota (pending_reason = motivo da recusa). */
+  status?: string;
+  pending_reason?: string;
 };
 
 /** Pedido no formato neutro de public.marketplace_upsert_order. */
@@ -68,7 +78,22 @@ export type NeutralOrder = {
 /** Até 15 dias por consulta (limite da Shopee). */
 export const ORDER_LIST_MAX_RANGE_S = 15 * 24 * 60 * 60;
 const DETAIL_FIELDS =
-  "buyer_username,buyer_user_id,item_list,ship_by_date,package_list,message_to_seller,cancel_reason,total_amount";
+  "buyer_username,buyer_user_id,item_list,ship_by_date,package_list,message_to_seller,cancel_reason,total_amount,invoice_data";
+
+/**
+ * O que a Shopee diz da nota anexada pelo GraphicX: aceita, recusada (com o motivo) ou
+ * nada a mudar (sem nota, ou ainda processando).
+ */
+export function invoiceSituation(
+  data: InvoiceData | null | undefined,
+): { status: "enviada"; error: null } | { status: "erro"; error: string } | null {
+  if (!data?.status) return null;
+  if (data.status === "valid") return { status: "enviada", error: null };
+  const reason = data.pending_reason?.trim();
+  if (data.status === "pending" && reason)
+    return { status: "erro", error: `A Shopee recusou a nota: ${reason}`.slice(0, 500) };
+  return null;
+}
 
 /** Tradução do status da Shopee para o status da GraphicX (nulo = ainda não pago). */
 export function targetStatus(status: string): NeutralOrder["target_status"] {

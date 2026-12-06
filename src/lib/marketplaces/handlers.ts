@@ -19,6 +19,7 @@ import { AUTO_REPLY_MIN_STARS, buyerFirstName, suggestReply } from "./replies";
 import {
   getOrderDetails,
   getOrderFee,
+  invoiceSituation,
   listOrderSns,
   ORDER_LIST_MAX_RANGE_S,
   type ShopeeOrder,
@@ -72,6 +73,34 @@ async function saveShopeeOrder(shop: ShopRow, order: ShopeeOrder) {
     p_order: neutral,
   });
   if (error) throw new Error(`Pedido ${order.order_sn}: ${error.message}`);
+  await syncInvoiceSituation(shop, order);
+}
+
+/**
+ * A Shopee confere a nota com a SEFAZ depois do envio: aceita (valid) ou recusa
+ * (pending + motivo). Reflete isso na nota anexada ao pedido.
+ */
+async function syncInvoiceSituation(shop: ShopRow, order: ShopeeOrder) {
+  const situation = invoiceSituation(order.invoice_data);
+  if (!situation) return;
+  const db = admin();
+  const { data: row } = await db
+    .from("orders")
+    .select("id")
+    .eq("shop_id", shop.id)
+    .eq("external_id", order.order_sn)
+    .maybeSingle();
+  if (!row) return;
+  let query = db
+    .from("order_invoices")
+    .update(situation)
+    .eq("order_id", row.id)
+    .neq("status", situation.status);
+  // Só a nota que a Shopee conhece: uma recém-substituída ainda vai ser conferida.
+  const key = order.invoice_data?.access_key?.replace(/\D/g, "");
+  if (key?.length === 44) query = query.eq("access_key", key);
+  const { error } = await query;
+  if (error) throw new Error(`Nota do pedido ${order.order_sn}: ${error.message}`);
 }
 
 type Target = Database["public"]["Functions"]["marketplace_listing_targets"]["Returns"][number];

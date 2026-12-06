@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { ShopeeConfig } from "./config";
-import { feeFromEscrow, getOrderFee, listOrderSns, targetStatus, toNeutralOrder } from "./orders";
+import {
+  feeFromEscrow,
+  getOrderFee,
+  invoiceSituation,
+  listOrderSns,
+  targetStatus,
+  toNeutralOrder,
+} from "./orders";
 
 const config: ShopeeConfig = {
   partnerId: 1000001,
@@ -117,5 +124,22 @@ describe("pedidos da Shopee", () => {
     const { fetchImpl, urls } = fake([{ response: { order_income: { escrow_amount: 70 } } }]);
     expect(await getOrderFee(config, shop, "SN", 85, { fetchImpl })).toBe(15);
     expect(urls[0].searchParams.get("order_sn")).toBe("SN");
+  });
+});
+
+describe("situação da nota na Shopee", () => {
+  it("nota aceita vira enviada", () => {
+    expect(invoiceSituation({ status: "valid" })).toEqual({ status: "enviada", error: null });
+  });
+  it("nota recusada guarda o motivo", () => {
+    expect(invoiceSituation({ status: "pending", pending_reason: "Chave inválida" })).toEqual({
+      status: "erro",
+      error: "A Shopee recusou a nota: Chave inválida",
+    });
+  });
+  it("sem nota ou ainda aguardando não muda nada", () => {
+    expect(invoiceSituation(null)).toBeNull();
+    expect(invoiceSituation({})).toBeNull();
+    expect(invoiceSituation({ status: "pending" })).toBeNull();
   });
 });
