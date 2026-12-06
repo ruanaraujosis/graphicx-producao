@@ -131,6 +131,7 @@ export async function savePublication(
     logistics: p.publication.logistics,
     images: p.images.length,
     productActive: p.product.active,
+    ncm: p.product.ncm,
     variants: p.variants,
   });
   if (problems.length) return { ok: false, error: problems[0] };

@@ -1,3 +1,4 @@
+import { gtinCode, type ProductTax, taxInfoBody } from "./tax";
 import { type CallLog, type ShopCredentials, shopeeRequest } from "./client";
 import type { ShopeeConfig } from "./config";
 import { daysToShip } from "./products";
@@ -193,6 +194,7 @@ export type PublishVariant = {
   length_cm: number | null;
   width_cm: number | null;
   height_cm: number | null;
+  gtin?: string | null;
 };
 
 export type PublishInput = {
@@ -208,6 +210,8 @@ export type PublishInput = {
   productionDays: number;
   imageIds: string[];
   variants: PublishVariant[];
+  /** Dados fiscais do produto (Shopee Brasil). */
+  tax?: ProductTax;
 };
 
 /** Nomes das opções (únicos, no limite de tamanho da Shopee). */
@@ -256,6 +260,9 @@ export function addItemBody(input: PublishInput) {
     item_status: input.itemStatus,
     brand: { brand_id: 0, original_brand_name: "NoBrand" },
     ...(single ? { item_sku: first.sku } : {}),
+    ...(input.tax ? { tax_info: taxInfoBody(input.tax) } : {}),
+    // Com variações, cada uma leva o seu GTIN em init_tier_variation.
+    gtin_code: single ? gtinCode(first.gtin) : "00",
   };
 }
 
@@ -269,6 +276,7 @@ export function tierBody(itemId: number, variants: PublishVariant[]) {
       original_price: v.price,
       model_sku: v.sku,
       seller_stock: [{ stock: v.stock }],
+      gtin_code: gtinCode(v.gtin),
     })),
   };
 }

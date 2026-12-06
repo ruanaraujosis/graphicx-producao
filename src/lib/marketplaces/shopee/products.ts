@@ -1,3 +1,4 @@
+import { gtinCode, type ProductTax, taxInfoBody } from "./tax";
 import { type CallLog, type ShopCredentials, shopeeRequest } from "./client";
 import type { ShopeeConfig } from "./config";
 
@@ -221,6 +222,29 @@ export async function updateDaysToShip(
     method: "POST",
     shop,
     body: { item_id: Number(itemId), pre_order: daysToShip(productionDays) },
+    ...opts,
+  });
+}
+
+/** Atualiza os dados fiscais (e o GTIN, quando o anúncio tem uma só variação) de um anúncio. */
+export async function updateTaxInfo(
+  config: ShopeeConfig,
+  shop: ShopCredentials,
+  itemId: string,
+  tax: ProductTax,
+  gtin: string | null | undefined,
+  opts: Opts = {},
+) {
+  await shopeeRequest({
+    config,
+    path: "/api/v2/product/update_item",
+    method: "POST",
+    shop,
+    body: {
+      item_id: Number(itemId),
+      tax_info: taxInfoBody(tax),
+      ...(gtin !== undefined ? { gtin_code: gtinCode(gtin) } : {}),
+    },
     ...opts,
   });
 }
