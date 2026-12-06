@@ -26,6 +26,7 @@ import { orderQrPng, orderUrl } from "@/lib/orders/qrcode";
 import { SaleReversal } from "../../vendas/sale-reversal";
 import { OrderQrDialog } from "./order-qr-dialog";
 import { ProofPins } from "./proof-pins";
+import { ShopeeInvoice } from "./shopee-invoice";
 import { ShopeeShipping } from "./shopee-shipping";
 import { SHOPEE_STATUS_LABELS } from "@/lib/marketplaces/shopee/labels";
 import { createClient } from "@/lib/supabase/server";
@@ -152,6 +153,16 @@ async function Pedido({ params }: { params: Params }) {
     status !== "orcamento" && status !== "cancelado" && isBefore(status, "em_impressao");
   const phone = order.customer_phone ? digits(order.customer_phone) : "";
   const qrPng = await orderQrPng(order.id);
+
+  // NF-e anexada (Shopee): a gráfica emite fora e anexa o XML.
+  const { data: invoice } =
+    order.channel === "shopee"
+      ? await supabase
+          .from("order_invoices")
+          .select("number, series, access_key, status, error")
+          .eq("order_id", order.id)
+          .maybeSingle()
+      : { data: null };
 
   // Venda concluída: cancelar/devolver (quanto de cada item já voltou).
   const canReverse =
@@ -552,6 +563,13 @@ async function Pedido({ params }: { params: Params }) {
                   }
                   canManage={can(perms, "expedicao.gerenciar")}
                   canTrack={Boolean(order.tracking_code)}
+                />
+              )}
+              {order.channel === "shopee" && status !== "cancelado" && (
+                <ShopeeInvoice
+                  orderId={order.id}
+                  invoice={invoice}
+                  canManage={can(perms, "nfe.gerenciar")}
                 />
               )}
             </Card>

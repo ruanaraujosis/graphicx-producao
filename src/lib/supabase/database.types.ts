@@ -1198,6 +1198,63 @@ export type Database = {
           },
         ];
       };
+      order_invoices: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          access_key: string;
+          number: number;
+          series: number;
+          issued_at: string;
+          total: number;
+          issuer_document: string;
+          storage_path: string;
+          status: string;
+          sent_at: string | null;
+          error: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          access_key: string;
+          number: number;
+          series: number;
+          issued_at: string;
+          total: number;
+          issuer_document: string;
+          storage_path: string;
+          status?: string;
+          sent_at?: string | null;
+          error?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          access_key?: string;
+          number?: number;
+          series?: number;
+          issued_at?: string;
+          total?: number;
+          issuer_document?: string;
+          storage_path?: string;
+          status?: string;
+          sent_at?: string | null;
+          error?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       order_returns: {
         Row: {
           id: string;
