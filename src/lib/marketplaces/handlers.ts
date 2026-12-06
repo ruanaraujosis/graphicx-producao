@@ -31,6 +31,7 @@ import {
   updateDaysToShip,
   updatePrice,
   updateStock,
+  updateTaxInfo,
 } from "./shopee/products";
 import { type PublicationPayload, publicationProblems } from "./publication";
 import {
@@ -345,6 +346,7 @@ export const handlers: Record<string, JobHandler> = {
         logistics: pub.logistics,
         images: p.images.length,
         productActive: p.product.active,
+        ncm: p.product.ncm,
         variants: p.variants,
       });
       if (problems.length) throw new PermanentError(problems.join(" "));
@@ -386,6 +388,7 @@ export const handlers: Record<string, JobHandler> = {
             productionDays: p.product.production_days,
             imageIds,
             variants,
+            tax: p.product,
           },
           { onLog },
         );
@@ -440,6 +443,49 @@ export const handlers: Record<string, JobHandler> = {
   },
 
   // Organiza o envio na Shopee (agência ou coleta) e busca o código de rastreio.
+  // Dados fiscais do produto mudaram: atualiza os anúncios já publicados nesta loja.
+  "listing.tax": async ({ job, shop }) => {
+    const productId = (job.payload as { product_id?: string }).product_id;
+    if (!productId) throw new PermanentError("Produto não informado.");
+    const db = admin();
+    const { data: product, error } = await db
+      .from("products")
+      .select("ncm, cest, cfop, cfop_other_state, csosn, origin, measure_unit")
+      .eq("id", productId)
+      .eq("organization_id", shop.organization_id)
+      .maybeSingle();
+    if (error) throw new Error(`Produto: ${error.message}`);
+    if (!product) throw new PermanentError("Produto não encontrado.");
+    const { data: rows, error: listErr } = await db
+      .from("marketplace_listings")
+      .select("id, external_item_id, external_model_id, product_variants!inner(product_id, gtin)")
+      .eq("shop_id", shop.id)
+      .eq("product_variants.product_id", productId);
+    if (listErr) throw new Error(`Anúncios: ${listErr.message}`);
+    const items = new Map<string, { ids: string[]; gtins: (string | null)[] }>();
+    for (const r of rows ?? []) {
+      const it = items.get(r.external_item_id) ?? { ids: [], gtins: [] };
+      it.ids.push(r.id);
+      if (!r.external_model_id) it.gtins.push(r.product_variants.gtin);
+      items.set(r.external_item_id, it);
+    }
+    if (!items.size) return;
+    const config = requireShopeeConfig();
+    const creds = await shopCredentials(shop);
+    const onLog = logger(shop);
+    for (const [itemId, it] of items) {
+      // Anúncio sem variações: o GTIN fica no item. Com variações, cada modelo tem o seu.
+      const gtin = it.gtins.length === 1 && it.ids.length === 1 ? it.gtins[0] : undefined;
+      try {
+        await updateTaxInfo(config, creds, itemId, product, gtin, { onLog });
+      } catch (e) {
+        const message = `Dados fiscais: ${itemError(e)}`;
+        for (const id of it.ids) await markListing(id, { sync_error: message });
+        throw e;
+      }
+    }
+  },
+
   "shipment.arrange": async ({ job, shop }) => {
     const order = await shopOrder(shop, (job.payload as { order_id?: string }).order_id);
     if (order.status === "cancelado") throw new PermanentError("Pedido cancelado.");

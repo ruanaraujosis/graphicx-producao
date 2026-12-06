@@ -3,6 +3,7 @@
 import { PackagePlus, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EntityFormDialog, type FieldConfig, type FieldOption } from "@/components/kit/entity-form";
+import { MEASURE_UNITS, ORIGIN_LABELS } from "@/lib/marketplaces/shopee/tax";
 import { saveProduct } from "./actions";
 import { firstVariantSchema, productSchema } from "./schema";
 
@@ -16,6 +17,10 @@ export type ProductRow = {
   ncm: string | null;
   cest: string | null;
   cfop: string | null;
+  cfop_other_state: string | null;
+  csosn: string | null;
+  origin: number;
+  measure_unit: string;
   active: boolean;
 };
 
@@ -86,7 +91,42 @@ function fields(categories: readonly FieldOption[], editing: boolean): FieldConf
       half: true,
       hint: "7 dígitos, se houver.",
     },
-    { name: "cfop", label: "CFOP padrão", inputMode: "numeric", half: true, hint: "Ex.: 5102." },
+    {
+      name: "cfop",
+      label: "CFOP no mesmo estado",
+      inputMode: "numeric",
+      half: true,
+      hint: "Ex.: 5102.",
+    },
+    {
+      name: "cfop_other_state",
+      label: "CFOP para outro estado",
+      inputMode: "numeric",
+      half: true,
+      hint: "Ex.: 6102.",
+    },
+    {
+      name: "csosn",
+      label: "CSOSN",
+      inputMode: "numeric",
+      half: true,
+      hint: "Simples Nacional, ex.: 102.",
+    },
+    {
+      name: "origin",
+      label: "Origem da mercadoria",
+      type: "select",
+      half: true,
+      options: ORIGIN_LABELS.map((label, i) => ({ value: String(i), label })),
+    },
+    {
+      name: "measure_unit",
+      label: "Unidade comercial",
+      type: "select",
+      half: true,
+      options: MEASURE_UNITS.map((u) => ({ value: u, label: u })),
+      hint: "Lista da Shopee (UN = unidade).",
+    },
   ];
   if (editing) list.push({ name: "active", label: "Produto ativo", type: "switch" });
   else list.push(...FIRST_VARIANT_FIELDS);
@@ -132,6 +172,10 @@ export function ProductFormDialog({
         ncm: product?.ncm ?? "",
         cest: product?.cest ?? "",
         cfop: product?.cfop ?? "",
+        cfop_other_state: product?.cfop_other_state ?? "",
+        csosn: product?.csosn ?? "",
+        origin: String(product?.origin ?? 0),
+        measure_unit: product?.measure_unit ?? "UN",
         active: product?.active ?? true,
         first_sku: "",
         first_price: "",

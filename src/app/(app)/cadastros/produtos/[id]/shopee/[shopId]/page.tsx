@@ -53,7 +53,7 @@ async function Publicar({ params }: { params: Props["params"] }) {
   const [{ data: product }, { data: shop }] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, description, fulfillment, production_days, active")
+      .select("id, name, description, fulfillment, production_days, active, ncm")
       .eq("id", id)
       .eq("organization_id", org)
       .maybeSingle(),
@@ -231,7 +231,12 @@ async function Publicar({ params }: { params: Props["params"] }) {
         initial={initial}
         logistics={logistics}
         logisticsError={logisticsError}
-        check={{ images: imagesRes.count ?? 0, productActive: product.active, variants }}
+        check={{
+          images: imagesRes.count ?? 0,
+          productActive: product.active,
+          ncm: product.ncm,
+          variants,
+        }}
       />
     </>
   );

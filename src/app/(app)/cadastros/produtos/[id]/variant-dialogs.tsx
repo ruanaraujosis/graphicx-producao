@@ -43,6 +43,7 @@ export type VariantView = {
   length_cm: number | null;
   width_cm: number | null;
   height_cm: number | null;
+  gtin: string | null;
   active: boolean;
   overrides: Partial<Record<SalesChannel, number>>;
   bom: { material_id: string; quantity: number; waste_pct: number }[];
@@ -85,6 +86,13 @@ const VARIANT_FIELDS: FieldConfig[] = [
   { name: "length_cm", label: "Comprimento (cm)", type: "number", half: true },
   { name: "width_cm", label: "Largura (cm)", type: "number", half: true },
   { name: "height_cm", label: "Altura (cm)", type: "number", half: true },
+  {
+    name: "gtin",
+    label: "GTIN/EAN (código de barras)",
+    inputMode: "numeric",
+    half: true,
+    hint: "Opcional. Sem código, a Shopee recebe “sem GTIN”.",
+  },
 ];
 
 const INITIAL_STOCK_FIELD: FieldConfig = {
@@ -124,6 +132,7 @@ export function VariantFormDialog({
         length_cm: br(variant?.length_cm),
         width_cm: br(variant?.width_cm),
         height_cm: br(variant?.height_cm),
+        gtin: variant?.gtin ?? "",
         active: variant?.active ?? true,
       }}
       fields={
