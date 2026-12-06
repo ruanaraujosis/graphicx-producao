@@ -4,6 +4,20 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+### Adicionado
+
+- **Pedido de venda (Fase 9.1):** a venda rápida virou **Nova venda** (`/vendas/nova`; o endereço antigo redireciona). O preço vem sempre do cadastro e os totais são recalculados no banco. A venda guarda o **vendedor** (pode ser outra pessoa da equipe; o ranking do Início passa a usar ele), o marcador **1ª compra** e a observação padrão.
+- **Desconto em dois níveis:** quem tem a permissão nova **Vendas** dá desconto até o limite do vendedor (15% por padrão). Acima disso, até o limite do gerente (30%), um gerente com **Liberar desconto** digita o próprio usuário e senha (e o código do autenticador, se tiver) no aparelho do vendedor; a liberação vale 5 minutos, para uma venda, e fica no histórico do pedido. Tentativas limitadas por gráfica.
+- **Configurações → Pedido de venda:** limites de desconto, pagamento obrigatório, aviso de cliente com contas em atraso, marcador de 1ª compra, observação padrão e opções de impressão.
+- **Status Vendido e tela Vendas (Fase 9.2):** o pedido de venda termina em **Vendido** (com data e hora da venda), só vendas chegam a esse status, e a venda concluída não pode ser editada nem apagada — só cancelada ou devolvida. Vendas ficam fora do quadro de Produção. Nova tela **Vendas** (`/vendas`) com período, busca, vendido no período, ticket médio, descontos, vendedor e marcador de 1ª compra.
+- **Documento do pedido de venda (Fase 9.3):** botão **Imprimir** na venda (e no pedido de venda) abre o documento para conferência e assinatura: dados da gráfica, cliente, vendedor, pagamento, itens com SKU e descrição complementar, totais com desconto, observações, campos de assinatura e data. Imprime ou salva em PDF pelo navegador e avisa que não é nota fiscal. Segue as opções de Configurações → Pedido de venda: QR Code ou código de barras, foto dos produtos e ordem dos itens. Venda cancelada sai com a marca CANCELADA.
+- **Cancelamento e devolução de vendas (Fase 9.4):** na venda concluída, quem tem a permissão nova **Cancelar e devolver vendas concluídas** (só o Administrador, por padrão) pode **devolver itens** (total ou parcial) ou **cancelar a venda**, sempre com motivo e confirmando a própria senha. Produtos prontos voltam ao estoque; o valor, com o desconto da venda, é abatido do a receber em aberto ou vira uma conta a pagar "Estorno da venda #N" se já foi recebido. Clicar duas vezes não duplica a operação. Tudo fica no histórico do pedido, que não aceita exclusão de ocorrências. Produtos sob encomenda não voltam ao estoque (os insumos já foram usados).
+- **Permissão Alterar preço de produto com ficha técnica** (`pedidos.alterar_preco`): sem ela, o preço desses produtos fica travado no do cadastro, na venda e no pedido. Produtos sem ficha técnica continuam com preço livre no pedido.
+
+### Alterado
+
+- Perfis que gerenciam pedidos ganharam a permissão **Vendas**. Liberar desconto e alterar preço ficam só com o Administrador até a gráfica conceder a outros perfis.
+
 ### Segurança
 
 - **Limite de tentativas de senha no login:** depois de 5 senhas erradas na mesma conta (ou 20 no mesmo IP) em 15 minutos, o login fica bloqueado até a janela passar, com aviso para usar “Esqueci minha senha”. Entrar com a senha certa zera a contagem da conta. A mensagem é a mesma para contas que existem ou não.

@@ -1071,6 +1071,13 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          kind: Database["public"]["Enums"]["order_kind"];
+          seller_id: string | null;
+          discount_percent: number;
+          discount_authorized_by: string | null;
+          discount_authorized_at: string | null;
+          first_purchase: boolean;
+          sold_at: string | null;
         };
         Insert: {
           package_number?: string | null;
@@ -1108,6 +1115,13 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          kind?: Database["public"]["Enums"]["order_kind"];
+          seller_id?: string | null;
+          discount_percent?: number;
+          discount_authorized_by?: string | null;
+          discount_authorized_at?: string | null;
+          first_purchase?: boolean;
+          sold_at?: string | null;
         };
         Update: {
           package_number?: string | null;
@@ -1145,6 +1159,13 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          kind?: Database["public"]["Enums"]["order_kind"];
+          seller_id?: string | null;
+          discount_percent?: number;
+          discount_authorized_by?: string | null;
+          discount_authorized_at?: string | null;
+          first_purchase?: boolean;
+          sold_at?: string | null;
         };
         Relationships: [
           {
@@ -1177,8 +1198,162 @@ export type Database = {
           },
         ];
       };
+      order_returns: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          kind: string;
+          reason: string;
+          refund_amount: number;
+          refund_via: string;
+          idempotency_key: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          kind: string;
+          reason: string;
+          refund_amount: number;
+          refund_via: string;
+          idempotency_key: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          kind?: string;
+          reason?: string;
+          refund_amount?: number;
+          refund_via?: string;
+          idempotency_key?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      order_return_items: {
+        Row: {
+          id: string;
+          organization_id: string;
+          return_id: string;
+          order_item_id: string;
+          quantity: number;
+          amount: number;
+          restocked: boolean;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          return_id: string;
+          order_item_id: string;
+          quantity: number;
+          amount: number;
+          restocked?: boolean;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          return_id?: string;
+          order_item_id?: string;
+          quantity?: number;
+          amount?: number;
+          restocked?: boolean;
+        };
+        Relationships: [];
+      };
+      sales_settings: {
+        Row: {
+          organization_id: string;
+          seller_max_discount: number;
+          manager_max_discount: number;
+          require_payment_method: boolean;
+          warn_overdue_receivables: boolean;
+          tag_first_purchase: boolean;
+          warn_incomplete_address: boolean;
+          default_note: string | null;
+          print_code: string;
+          print_product_images: boolean;
+          print_item_order: string;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          seller_max_discount?: number;
+          manager_max_discount?: number;
+          require_payment_method?: boolean;
+          warn_overdue_receivables?: boolean;
+          tag_first_purchase?: boolean;
+          warn_incomplete_address?: boolean;
+          default_note?: string | null;
+          print_code?: string;
+          print_product_images?: boolean;
+          print_item_order?: string;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          seller_max_discount?: number;
+          manager_max_discount?: number;
+          require_payment_method?: boolean;
+          warn_overdue_receivables?: boolean;
+          tag_first_purchase?: boolean;
+          warn_incomplete_address?: boolean;
+          default_note?: string | null;
+          print_code?: string;
+          print_product_images?: boolean;
+          print_item_order?: string;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      discount_authorizations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          authorized_by: string;
+          max_percent: number;
+          expires_at: string;
+          used_at: string | null;
+          order_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          authorized_by?: string;
+          max_percent: number;
+          expires_at?: string;
+          used_at?: string | null;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          authorized_by?: string;
+          max_percent?: number;
+          expires_at?: string;
+          used_at?: string | null;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       order_items: {
         Row: {
+          complement: string | null;
           id: string;
           organization_id: string;
           order_id: string;
@@ -1192,6 +1367,7 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          complement?: string | null;
           id?: string;
           organization_id: string;
           order_id: string;
@@ -1205,6 +1381,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          complement?: string | null;
           id?: string;
           organization_id?: string;
           order_id?: string;
@@ -2761,6 +2938,28 @@ export type Database = {
         Args: { p_order: string; p_items: Json };
         Returns: undefined;
       };
+      return_sale: {
+        Args: { p_order: string; p_items: Json; p_reason: string; p_key: string };
+        Returns: string;
+      };
+      cancel_sale: {
+        Args: { p_order: string; p_reason: string; p_key: string };
+        Returns: string;
+      };
+      customer_overdue: {
+        Args: { p_customer: string };
+        Returns: { overdue_count: number; overdue_total: number; oldest_due: string | null }[];
+      };
+      create_sale: {
+        Args: {
+          p_org: string;
+          p_fields: Json;
+          p_items: Json;
+          p_paid?: boolean;
+          p_authorization?: string;
+        };
+        Returns: string;
+      };
       quick_sale: {
         Args: { p_org: string; p_fields: Json; p_items: Json; p_paid?: boolean };
         Returns: string;
@@ -2828,7 +3027,8 @@ export type Database = {
         | "expedicao"
         | "enviado"
         | "entregue"
-        | "cancelado";
+        | "cancelado"
+        | "vendido";
       order_item_stock: "livre" | "reservado" | "baixado";
       art_version_status: "pendente" | "aprovada" | "alteracao" | "substituida";
       order_event_type:
@@ -2840,7 +3040,10 @@ export type Database = {
         | "prova"
         | "arte_aprovada"
         | "alteracao_pedida"
-        | "arte_final";
+        | "arte_final"
+        | "desconto_autorizado"
+        | "devolucao";
+      order_kind: "producao" | "venda";
       sales_channel: "balcao" | "shopee" | "whatsapp";
       person_type: "pf" | "pj";
       fulfillment_mode: "sob_encomenda" | "pronta_entrega";

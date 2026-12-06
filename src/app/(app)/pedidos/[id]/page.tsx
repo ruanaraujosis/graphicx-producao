@@ -1,4 +1,4 @@
-import { FileText, MessageCircle, Pencil, Phone, Tag } from "lucide-react";
+import { FileText, MessageCircle, Pencil, Phone, Printer, Tag } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -23,6 +23,7 @@ import {
   type OrderStatus,
 } from "@/lib/orders/status";
 import { orderQrPng, orderUrl } from "@/lib/orders/qrcode";
+import { SaleReversal } from "../../vendas/sale-reversal";
 import { OrderQrDialog } from "./order-qr-dialog";
 import { ProofPins } from "./proof-pins";
 import { ShopeeShipping } from "./shopee-shipping";
@@ -67,7 +68,7 @@ async function Pedido({ params }: { params: Params }) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -144,12 +145,29 @@ async function Pedido({ params }: { params: Params }) {
   const canManageOrder = can(perms, "pedidos.gerenciar");
   const canManageArt = can(perms, "artes.gerenciar");
   const canLink = can(perms, ["pedidos.gerenciar", "artes.gerenciar"]);
-  const editable = canManageOrder && !["enviado", "entregue", "cancelado"].includes(status);
+  const editable =
+    canManageOrder && !["enviado", "entregue", "cancelado", "vendido"].includes(status);
   // Provas só antes da impressão (o banco recusa depois).
   const artStage =
     status !== "orcamento" && status !== "cancelado" && isBefore(status, "em_impressao");
   const phone = order.customer_phone ? digits(order.customer_phone) : "";
   const qrPng = await orderQrPng(order.id);
+
+  // Venda concluída: cancelar/devolver (quanto de cada item já voltou).
+  const canReverse =
+    order.kind === "venda" && status === "vendido" && can(perms, "pedidos.cancelar");
+  const returned = new Map<string, number>();
+  if (canReverse) {
+    const { data: back } = await supabase
+      .from("order_return_items")
+      .select("order_item_id, quantity")
+      .in(
+        "order_item_id",
+        order.order_items.map((i) => i.id),
+      );
+    for (const r of back ?? [])
+      returned.set(r.order_item_id, (returned.get(r.order_item_id) ?? 0) + r.quantity);
+  }
 
   return (
     <>
@@ -193,6 +211,14 @@ async function Pedido({ params }: { params: Params }) {
               </a>
             </Button>
           )}
+          {order.kind === "venda" && (
+            <Button variant="outline" asChild>
+              <a href={`/imprimir/vendas/${order.id}`} target="_blank" rel="noreferrer">
+                <Printer />
+                Imprimir venda
+              </a>
+            </Button>
+          )}
           {editable && (
             <Button variant="outline" asChild>
               <Link href={`/pedidos/${order.id}/editar`}>
@@ -200,6 +226,17 @@ async function Pedido({ params }: { params: Params }) {
                 Editar
               </Link>
             </Button>
+          )}
+          {canReverse && (
+            <SaleReversal
+              orderId={order.id}
+              items={order.order_items.map((i) => ({
+                id: i.id,
+                description: i.description,
+                quantity: i.quantity,
+                returned: returned.get(i.id) ?? 0,
+              }))}
+            />
           )}
           <StatusActions
             orderId={order.id}
@@ -588,6 +625,10 @@ function eventText(e: {
       return "pediu alteração na arte";
     case "arte_final":
       return "anexou o arquivo final";
+    case "desconto_autorizado":
+      return "liberou o desconto acima do limite do vendedor";
+    case "devolucao":
+      return "registrou uma devolução";
     default:
       return e.type;
   }
