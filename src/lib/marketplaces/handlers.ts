@@ -97,7 +97,7 @@ async function syncInvoiceSituation(shop: ShopRow, order: ShopeeOrder) {
     .eq("order_id", row.id)
     .neq("status", situation.status);
   // Só a nota que a Shopee conhece: uma recém-substituída ainda vai ser conferida.
-  const key = order.invoice_data?.access_key?.replace(/D/g, "");
+  const key = order.invoice_data?.access_key?.replace(/\D/g, "");
   if (key?.length === 44) query = query.eq("access_key", key);
   const { error } = await query;
   if (error) throw new Error(`Nota do pedido ${order.order_sn}: ${error.message}`);
