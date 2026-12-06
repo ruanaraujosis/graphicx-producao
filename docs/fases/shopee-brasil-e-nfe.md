@@ -42,6 +42,11 @@ Ordem: A → B → C → D. A, B e C não dependem da emissão própria; D é a 
 
 ### Etapa A: ajustes Brasil na integração (pequena)
 
+**Situação (2026-12-06):** implementada. Host do Brasil em produção; `invoice_data` lido em
+`get_order_detail` e refletido na nota anexada (`valid` → enviada; `pending` com motivo → erro com
+o motivo). O bloqueio por falta de nota já vinha da Etapa C. **Não** guardamos `buyer_cpf_id` (LGPD:
+só quando houver emissão própria, Etapa D) nem `edt_from`/`edt_to` (o prazo já vem de `ship_by_date`).
+
 - `config.ts`: produção passa a usar `https://openplatform.shopee.com.br` (host do Brasil, confirmado
   na documentação). Manter `SHOPEE_API_HOST` como sobrescrita.
 - `orders.ts`: ampliar `DETAIL_FIELDS` com `invoice_data`, `buyer_cpf_id`, `payment_info`,
