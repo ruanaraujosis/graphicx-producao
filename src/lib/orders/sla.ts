@@ -35,7 +35,11 @@ export const SLA_LABELS: Record<SlaState, string> = {
 };
 
 /** Etapas em que o relógio do SLA para (a OS espera o cliente). */
-export const SLA_PAUSED_STATUSES = ["orcamento", "aguardando_arte", "aguardando_aprovacao"] as const;
+export const SLA_PAUSED_STATUSES = [
+  "orcamento",
+  "aguardando_arte",
+  "aguardando_aprovacao",
+] as const;
 
 export type DayHours = { start: string; end: string };
 

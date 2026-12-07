@@ -1,16 +1,31 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Timer, TimerOff } from "lucide-react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import { Pause, Timer, TimerOff } from "lucide-react";
 import { cn } from "cn";
 import {
+  DEFAULT_SLA_CONFIG,
   SLA_LABELS,
-  computeSla,
   slaDeadline,
+  slaOfOrder,
   slaTimeText,
+  type SlaConfig,
   type SlaInput,
   type SlaState,
 } from "@/lib/orders/sla";
+
+const SlaConfigContext = createContext<SlaConfig>(DEFAULT_SLA_CONFIG);
+
+/** Regras do SLA da gráfica para os selos de dentro (horas, feriados, limites). */
+export function SlaConfigProvider({
+  config,
+  children,
+}: {
+  config: SlaConfig;
+  children: React.ReactNode;
+}) {
+  return <SlaConfigContext value={config}>{children}</SlaConfigContext>;
+}
 
 // Relógio compartilhado: um único intervalo de 1 min para todos os selos da tela.
 const listeners = new Set<() => void>();
@@ -57,8 +72,9 @@ export function SlaBadge({
   size?: "sm" | "lg";
   className?: string;
 }) {
+  const config = useContext(SlaConfigContext);
   const minute = useSyncExternalStore(subscribe, minuteNow, serverNow);
-  const deadline = slaDeadline(order.shipByAt, order.dueDate);
+  const deadline = slaDeadline(order.shipByAt, order.dueDate, order.slaDueAt ?? null);
   const large = size === "lg";
 
   // Antes da hidratação não há "agora" confiável: reserva o espaço.
@@ -75,16 +91,11 @@ export function SlaBadge({
     );
   }
 
-  const sla = computeSla({
-    start: order.confirmedAt ?? order.createdAt ?? null,
-    deadline,
-    finishedAt: order.finishedAt,
-    // Com minute = 0 só chegam aqui OS concluídas ou sem prazo, que não usam o "agora".
-    now: new Date(minute * 60_000),
-  });
+  // Com minute = 0 só chegam aqui OS concluídas ou sem prazo, que não usam o "agora".
+  const sla = slaOfOrder(order, new Date(minute * 60_000), config);
   const tone = TONES[sla.state];
   const fill = sla.percent === null ? 0 : sla.percent < 0 ? 100 : Math.min(sla.percent, 100);
-  const Icon = sla.state === "sem_prazo" ? TimerOff : Timer;
+  const Icon = sla.state === "sem_prazo" ? TimerOff : sla.state === "pausado" ? Pause : Timer;
   const text = slaTimeText(sla);
 
   return (

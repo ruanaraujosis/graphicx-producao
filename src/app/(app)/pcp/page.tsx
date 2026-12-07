@@ -1,4 +1,7 @@
 import { MonitorPlay } from "lucide-react";
+import { slaInputOf } from "@/lib/orders/sla";
+import { loadSlaConfig } from "@/lib/orders/sla-config";
+import { SlaConfigProvider } from "@/components/kit/sla-badge";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -42,7 +45,7 @@ async function Quadro() {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, needs_art, status_changed_at, order_items(description, quantity)",
+      "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, sla_due_at, sla_paused_seconds, sla_paused_since, needs_art, status_changed_at, order_items(description, quantity)",
     )
     .eq("organization_id", membership.organizationId)
     .eq("kind", "producao")
@@ -60,22 +63,19 @@ async function Quadro() {
     customerName: o.customer_name,
     dueDate: o.due_date,
     needsArt: o.needs_art,
-    sla: {
-      confirmedAt: o.confirmed_at,
-      createdAt: o.created_at,
-      shipByAt: o.ship_by_at,
-      dueDate: o.due_date,
-      finishedAt: o.finished_at,
-    },
+    sla: slaInputOf(o),
     items: o.order_items.map((i) => `${i.quantity.toLocaleString("pt-BR")}× ${i.description}`),
   }));
 
+  const slaConfig = await loadSlaConfig(supabase, membership.organizationId);
   return (
-    <Board
-      organizationId={membership.organizationId}
-      initialOrders={orders}
-      permissions={membership.permissions}
-      today={todayIso()}
-    />
+    <SlaConfigProvider config={slaConfig}>
+      <Board
+        organizationId={membership.organizationId}
+        initialOrders={orders}
+        permissions={membership.permissions}
+        today={todayIso()}
+      />{" "}
+    </SlaConfigProvider>
   );
 }

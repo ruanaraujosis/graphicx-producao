@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import { slaInputOf } from "@/lib/orders/sla";
+import { loadSlaConfig } from "@/lib/orders/sla-config";
+import { SlaConfigProvider } from "@/components/kit/sla-badge";
 import { ART_BUCKET } from "@/lib/art/files";
 import { requireOrg } from "@/lib/auth/dal";
 import { addDays, todayIso } from "@/lib/orders/deadline";
@@ -38,7 +41,7 @@ async function Painel() {
     supabase
       .from("orders")
       .select(
-        "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, needs_art, notes, status_changed_at, order_items(description, quantity, width_cm, height_cm, finishing, position)",
+        "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, sla_due_at, sla_paused_seconds, sla_paused_since, needs_art, notes, status_changed_at, order_items(description, quantity, width_cm, height_cm, finishing, position)",
       )
       .eq("organization_id", org)
       .eq("kind", "producao")
@@ -112,13 +115,7 @@ async function Painel() {
     notes: o.notes,
     since: o.status_changed_at,
     thumb: thumbs.get(o.id) ?? null,
-    sla: {
-      confirmedAt: o.confirmed_at,
-      createdAt: o.created_at,
-      shipByAt: o.ship_by_at,
-      dueDate: o.due_date,
-      finishedAt: o.finished_at,
-    },
+    sla: slaInputOf(o),
     items: [...o.order_items]
       .sort((a, b) => a.position - b.position)
       .map((i) => ({
@@ -138,14 +135,17 @@ async function Painel() {
     at: e.created_at,
   }));
 
+  const slaConfig = await loadSlaConfig(supabase, org);
   return (
-    <ProductionPanel
-      organizationId={org}
-      orders={orders}
-      done={done}
-      permissions={membership.permissions}
-      today={today}
-      organizationName={membership.name}
-    />
+    <SlaConfigProvider config={slaConfig}>
+      <ProductionPanel
+        organizationId={org}
+        orders={orders}
+        done={done}
+        permissions={membership.permissions}
+        today={today}
+        organizationName={membership.name}
+      />{" "}
+    </SlaConfigProvider>
   );
 }

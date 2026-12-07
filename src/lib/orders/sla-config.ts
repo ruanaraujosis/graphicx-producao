@@ -14,11 +14,7 @@ export async function loadSlaConfig(
       .select("hours_mode, schedule, warning_pct, critical_pct")
       .eq("organization_id", organizationId)
       .maybeSingle(),
-    supabase
-      .from("sla_holidays")
-      .select("day")
-      .eq("organization_id", organizationId)
-      .order("day"),
+    supabase.from("sla_holidays").select("day").eq("organization_id", organizationId).order("day"),
   ]);
   return slaConfigFrom(
     settings.data,
