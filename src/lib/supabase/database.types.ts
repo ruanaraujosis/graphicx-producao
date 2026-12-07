@@ -1036,6 +1036,7 @@ export type Database = {
       };
       orders: {
         Row: {
+          finished_at: string | null;
           package_number: string | null;
           channel_fee: number | null;
           shipment_arranged_at: string | null;
@@ -1080,6 +1081,7 @@ export type Database = {
           sold_at: string | null;
         };
         Insert: {
+          finished_at?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1124,6 +1126,7 @@ export type Database = {
           sold_at?: string | null;
         };
         Update: {
+          finished_at?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -3026,6 +3029,10 @@ export type Database = {
       cancel_sale: {
         Args: { p_order: string; p_reason: string; p_key: string };
         Returns: string;
+      };
+      sla_report: {
+        Args: { p_org: string; p_from: string; p_to: string };
+        Returns: Json;
       };
       sales_report: {
         Args: {

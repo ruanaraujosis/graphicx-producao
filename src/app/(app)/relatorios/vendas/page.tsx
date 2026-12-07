@@ -25,6 +25,7 @@ import {
   share,
 } from "@/lib/reports/sales";
 import { createClient } from "@/lib/supabase/server";
+import { ReportTabs } from "../tabs";
 import { EvolutionChart, Heatmap, ShareBar } from "./charts";
 import { parseReportParams, REPORT_STATUSES, reportOrdersQuery, reportParams } from "./data";
 
@@ -87,11 +88,13 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
       actions={<ExportButtons params={params} />}
     />
   );
+  const tabs = <ReportTabs current="/relatorios/vendas" />;
 
   if (reportRes.error || !reportRes.data) {
     return (
       <div className="flex flex-col gap-6">
         {header}
+        {tabs}
         <p className="rounded-2xl border border-dashed bg-card px-6 py-12 text-center text-sm text-muted-foreground">
           Não foi possível montar o relatório agora. Tente de novo em instantes.
         </p>
@@ -111,6 +114,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
   return (
     <div className="flex flex-col gap-6">
       {header}
+      {tabs}
 
       <Filters
         period={period}

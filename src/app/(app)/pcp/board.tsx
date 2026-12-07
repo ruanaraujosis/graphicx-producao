@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { ChannelBadge, type Channel } from "@/components/kit/channel-badge";
 import { DueBadge } from "@/components/kit/order-badges";
+import { SlaBadge } from "@/components/kit/sla-badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Permission } from "@/lib/auth/permissions";
+import type { SlaInput } from "@/lib/orders/sla";
 import { dueRisk } from "@/lib/orders/deadline";
 import {
   BOARD_STATUSES,
@@ -37,6 +39,7 @@ export type BoardOrder = {
   customerName: string;
   dueDate: string | null;
   needsArt: boolean;
+  sla: SlaInput;
   items: string[];
 };
 
@@ -280,6 +283,7 @@ function OrderCard({
       </div>
       <div className="flex flex-wrap gap-1.5">
         <DueBadge due={order.dueDate} status={order.status} today={today} />
+        <SlaBadge order={order.sla} />
         <ChannelBadge channel={order.channel} />
         {order.needsArt && (
           <span className="inline-flex h-6 items-center gap-1 rounded-full bg-info-soft px-2 text-xs text-info">

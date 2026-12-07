@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { ChannelBadge, type Channel } from "@/components/kit/channel-badge";
 import { DueBadge } from "@/components/kit/order-badges";
+import { SlaBadge } from "@/components/kit/sla-badge";
 import { Button } from "@/components/ui/button";
 import type { Permission } from "@/lib/auth/permissions";
 import { formatDateTime } from "@/lib/format";
@@ -301,6 +302,7 @@ function PanelCard({
               today={today}
               className="h-7 text-sm"
             />
+            <SlaBadge order={order.sla} size="lg" className="h-7 text-sm" />
             <ChannelBadge channel={order.channel as Channel} />
           </div>
         </div>
