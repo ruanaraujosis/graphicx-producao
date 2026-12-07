@@ -37,6 +37,11 @@ describe("navItemsFor", () => {
     expect(hrefs(["relatorios.ver"])).toContain("/financeiro");
   });
 
+  it("Relatórios aparece só com relatorios.ver", () => {
+    expect(hrefs(["relatorios.ver"])).toContain("/relatorios");
+    expect(hrefs(["vendas.ver", "pedidos.ver"])).not.toContain("/relatorios");
+  });
+
   it("Configurações aparece para quem vê a equipe ou as configurações", () => {
     expect(hrefs(["equipe.ver"])).toContain("/configuracoes");
     expect(hrefs(["pedidos.ver"])).not.toContain("/configuracoes");
