@@ -8,6 +8,7 @@ import { DataList, Pagination } from "@/components/kit/data-list";
 import { ListSearch } from "@/components/kit/list-search";
 import { DueBadge, StatusPill } from "@/components/kit/order-badges";
 import { PageHeader } from "@/components/kit/page-header";
+import { SlaBadge } from "@/components/kit/sla-badge";
 import { StatCard } from "@/components/kit/stat-card";
 import { Button } from "@/components/ui/button";
 import { requireOrg } from "@/lib/auth/dal";
@@ -16,6 +17,7 @@ import { SALES_CHANNELS, type SalesChannel } from "@/lib/catalog/pricing";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ilikeTerm, parseListParams } from "@/lib/list-params";
 import { todayIso } from "@/lib/orders/deadline";
+import { hasSla } from "@/lib/orders/sla";
 import { orderNumber, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 
@@ -72,7 +74,7 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
   let query = supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_name, due_date, total, needs_art, created_at, order_items(count)",
+      "id, number, status, kind, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, total, needs_art, created_at, order_items(count)",
       { count: "exact" },
     )
     .eq("organization_id", org);
@@ -256,6 +258,7 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
             <>
               <StatusPill status={r.status} />
               <DueBadge due={r.due_date} status={r.status} today={today} />
+              {hasSla(r.kind, r.status) && <SlaBadge order={slaOf(r)} />}
               <ChannelBadge channel={r.channel} />
             </>
           ),
@@ -283,6 +286,10 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
             cell: (r) =>
               r.due_date ? <DueBadge due={r.due_date} status={r.status} today={today} /> : "—",
           },
+          {
+            header: "SLA",
+            cell: (r) => (hasSla(r.kind, r.status) ? <SlaBadge order={slaOf(r)} /> : "—"),
+          },
           { header: "Itens", cell: (r) => r.order_items[0]?.count ?? 0 },
           { header: "Total", cell: (r) => formatCurrency(r.total) },
         ]}
@@ -296,4 +303,20 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
       />
     </div>
   );
+}
+
+function slaOf(r: {
+  confirmed_at: string | null;
+  created_at: string;
+  ship_by_at: string | null;
+  due_date: string | null;
+  finished_at: string | null;
+}) {
+  return {
+    confirmedAt: r.confirmed_at,
+    createdAt: r.created_at,
+    shipByAt: r.ship_by_at,
+    dueDate: r.due_date,
+    finishedAt: r.finished_at,
+  };
 }

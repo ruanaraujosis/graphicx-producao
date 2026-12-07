@@ -42,7 +42,7 @@ async function Quadro() {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_name, due_date, needs_art, status_changed_at, order_items(description, quantity)",
+      "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, needs_art, status_changed_at, order_items(description, quantity)",
     )
     .eq("organization_id", membership.organizationId)
     .eq("kind", "producao")
@@ -60,6 +60,13 @@ async function Quadro() {
     customerName: o.customer_name,
     dueDate: o.due_date,
     needsArt: o.needs_art,
+    sla: {
+      confirmedAt: o.confirmed_at,
+      createdAt: o.created_at,
+      shipByAt: o.ship_by_at,
+      dueDate: o.due_date,
+      finishedAt: o.finished_at,
+    },
     items: o.order_items.map((i) => `${i.quantity.toLocaleString("pt-BR")}× ${i.description}`),
   }));
 

@@ -38,7 +38,7 @@ async function Painel() {
     supabase
       .from("orders")
       .select(
-        "id, number, status, channel, customer_name, due_date, ship_by_at, needs_art, notes, status_changed_at, order_items(description, quantity, width_cm, height_cm, finishing, position)",
+        "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, needs_art, notes, status_changed_at, order_items(description, quantity, width_cm, height_cm, finishing, position)",
       )
       .eq("organization_id", org)
       .eq("kind", "producao")
@@ -112,6 +112,13 @@ async function Painel() {
     notes: o.notes,
     since: o.status_changed_at,
     thumb: thumbs.get(o.id) ?? null,
+    sla: {
+      confirmedAt: o.confirmed_at,
+      createdAt: o.created_at,
+      shipByAt: o.ship_by_at,
+      dueDate: o.due_date,
+      finishedAt: o.finished_at,
+    },
     items: [...o.order_items]
       .sort((a, b) => a.position - b.position)
       .map((i) => ({

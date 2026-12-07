@@ -1,4 +1,5 @@
 /** Painel touch da produção: filas, setores e o botão de cada etapa. */
+import type { SlaInput } from "./sla";
 import type { OrderStatus } from "./status";
 
 export const PANEL_STATUSES = ["aprovado", "em_impressao", "acabamento"] as const;
@@ -53,6 +54,7 @@ export type PanelOrder = {
   notes: string | null;
   since: string | null;
   thumb: string | null;
+  sla: SlaInput;
   items: {
     description: string;
     quantity: number;
