@@ -1,6 +1,7 @@
 import {
   Boxes,
   Building2,
+  ChartColumn,
   Contact,
   House,
   Megaphone,
@@ -91,6 +92,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: Wallet,
     scope: "org",
     permission: ["financeiro.ver", "nfe.ver", "relatorios.ver"],
+  },
+  {
+    href: "/relatorios",
+    label: "Relatórios",
+    icon: ChartColumn,
+    scope: "org",
+    permission: "relatorios.ver",
   },
   {
     href: "/configuracoes",
