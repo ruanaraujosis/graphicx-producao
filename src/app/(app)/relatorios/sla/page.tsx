@@ -5,6 +5,7 @@ import {
   Gauge,
   Hourglass,
   PackageCheck,
+  Pause,
   TimerOff,
   TriangleAlert,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import type { SalesChannel } from "@/lib/catalog/pricing";
 import { formatDate, formatDateTime, formatPercent } from "@/lib/format";
 import { todayIso } from "@/lib/orders/deadline";
 import { hoursText, onTimeRate, type SlaReport } from "@/lib/orders/sla";
+import { loadSlaConfig } from "@/lib/orders/sla-config";
 import { orderNumber } from "@/lib/orders/status";
 import { PERIOD_PRESETS, parsePeriod, type PeriodPreset } from "@/lib/reports/sales";
 import { createClient } from "@/lib/supabase/server";
@@ -47,17 +49,22 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
   const today = todayIso();
   const period = parsePeriod(raw, today);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("sla_report", {
-    p_org: membership.organizationId,
-    p_from: period.from,
-    p_to: period.to,
-  });
+  const [{ data, error }, slaConfig] = await Promise.all([
+    supabase.rpc("sla_report", {
+      p_org: membership.organizationId,
+      p_from: period.from,
+      p_to: period.to,
+    }),
+    loadSlaConfig(supabase, membership.organizationId),
+  ]);
+  const business = slaConfig.mode === "comerciais";
+  const ht = (hours: number) => hoursText(hours, business);
 
   const header = (
     <>
       <PageHeader
         title="Desempenho (SLA)"
-        description="Quanto tempo as ordens de serviço levam da confirmação até a Expedição, e quantas saem dentro do prazo."
+        description="Quanto tempo as ordens de serviço levam da confirmação até o envio (sem contar a espera pelo cliente), e quantas saem dentro do prazo."
       />
       <ReportTabs current="/relatorios/sla" />
     </>
@@ -131,7 +138,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
       </div>
 
       <p className="text-sm text-muted-foreground">
-        OS concluídas (chegaram em Expedição) de {formatDate(`${period.from}T12:00:00Z`)} a{" "}
+        OS concluídas (pedido enviado) de {formatDate(`${period.from}T12:00:00Z`)} a{" "}
         {formatDate(`${period.to}T12:00:00Z`)}. O prazo é o limite de postagem da Shopee ou o fim do
         dia da data de entrega.
       </p>
@@ -153,13 +160,13 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
         <StatCard
           icon={Clock}
           tone="teal"
-          value={s.finished ? hoursText(s.avg_lead_hours) : "—"}
+          value={s.finished ? ht(s.avg_lead_hours) : "—"}
           label="Tempo médio de produção"
         />
         <StatCard
           icon={Hourglass}
           tone="warning"
-          value={s.late ? hoursText(s.avg_delay_hours) : "—"}
+          value={s.late ? ht(s.avg_delay_hours) : "—"}
           label="Atraso médio"
         />
         <StatCard
@@ -174,7 +181,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
         title="Agora na produção"
         description="OS em aberto neste momento, independentemente do período."
       >
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
           <NowTile label="Em aberto" value={r.open.total} href="/pedidos" />
           <NowTile
             label="Atrasadas"
@@ -184,13 +191,14 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
             href="/pedidos?ver=atrasados"
           />
           <NowTile
-            label="Em risco (menos de 25% do prazo)"
+            label={`Em risco (menos de ${slaConfig.warningPct.toLocaleString("pt-BR")}% do prazo)`}
             value={r.open.at_risk}
             tone={r.open.at_risk ? "warning" : undefined}
             icon={TriangleAlert}
             href="/pcp"
           />
           <NowTile label="Sem prazo definido" value={r.open.no_deadline} icon={TimerOff} />
+          <NowTile label="Pausadas (esperando o cliente)" value={r.open.paused ?? 0} icon={Pause} />
         </div>
       </Section>
 
@@ -203,7 +211,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
             card={{
               title: (x) => <ChannelBadge channel={x.channel as SalesChannel} />,
               subtitle: (x) =>
-                `${x.finished} concluída(s) · ${x.late} com atraso · média ${hoursText(x.avg_lead_hours)}`,
+                `${x.finished} concluída(s) · ${x.late} com atraso · média ${ht(x.avg_lead_hours)}`,
               extra: (x) => <RateBar value={onTimeRate(x.on_time, x.late)} />,
             }}
             columns={[
@@ -217,7 +225,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
                 header: "No prazo",
                 cell: (x) => <RateBar value={onTimeRate(x.on_time, x.late)} />,
               },
-              { header: "Tempo médio", cell: (x) => hoursText(x.avg_lead_hours) },
+              { header: "Tempo médio", cell: (x) => ht(x.avg_lead_hours) },
             ]}
           />
         </Section>
@@ -232,7 +240,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
             card={{
               title: (x) => x.name,
               subtitle: (x) =>
-                `${x.finished} concluída(s) · ${x.late} com atraso · média ${hoursText(x.avg_lead_hours)}`,
+                `${x.finished} concluída(s) · ${x.late} com atraso · média ${ht(x.avg_lead_hours)}`,
               extra: (x) => <RateBar value={onTimeRate(x.on_time, x.late)} />,
             }}
             columns={[
@@ -243,7 +251,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
                 header: "No prazo",
                 cell: (x) => <RateBar value={onTimeRate(x.on_time, x.late)} />,
               },
-              { header: "Tempo médio", cell: (x) => hoursText(x.avg_lead_hours) },
+              { header: "Tempo médio", cell: (x) => ht(x.avg_lead_hours) },
             ]}
           />
         </Section>
@@ -267,7 +275,7 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
               `Prazo ${formatDateTime(x.deadline)} · concluída ${formatDateTime(x.finished_at)}`,
             extra: (x) => (
               <>
-                <LateBadge hours={x.delay_hours} pct={x.sla_pct} />
+                <LateBadge business={business} hours={x.delay_hours} pct={x.sla_pct} />
                 <ChannelBadge channel={x.channel as SalesChannel} />
               </>
             ),
@@ -291,7 +299,10 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
             },
             { header: "Prazo", cell: (x) => formatDateTime(x.deadline) },
             { header: "Concluída", cell: (x) => formatDateTime(x.finished_at) },
-            { header: "Atraso", cell: (x) => <LateBadge hours={x.delay_hours} pct={x.sla_pct} /> },
+            {
+              header: "Atraso",
+              cell: (x) => <LateBadge business={business} hours={x.delay_hours} pct={x.sla_pct} />,
+            },
           ]}
         />
       </Section>
@@ -383,11 +394,11 @@ function RateBar({ value }: { value: number | null }) {
   );
 }
 
-function LateBadge({ hours, pct }: { hours: number; pct: number }) {
+function LateBadge({ hours, pct, business }: { hours: number; pct: number; business: boolean }) {
   return (
     <span className="inline-flex h-6 items-center gap-1 rounded-full bg-destructive/10 px-2.5 text-xs font-medium whitespace-nowrap text-destructive tabular-nums">
       <AlarmClock className="size-3.5" aria-hidden />
-      {hoursText(hours)} · {formatPercent(pct)}
+      {hoursText(hours, business)} · {formatPercent(pct)}
     </span>
   );
 }

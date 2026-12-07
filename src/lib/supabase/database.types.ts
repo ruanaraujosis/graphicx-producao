@@ -1037,6 +1037,9 @@ export type Database = {
       orders: {
         Row: {
           finished_at: string | null;
+          sla_paused_seconds: number;
+          sla_paused_since: string | null;
+          sla_due_at: string | null;
           package_number: string | null;
           channel_fee: number | null;
           shipment_arranged_at: string | null;
@@ -1082,6 +1085,9 @@ export type Database = {
         };
         Insert: {
           finished_at?: string | null;
+          sla_paused_seconds?: number;
+          sla_paused_since?: string | null;
+          sla_due_at?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1127,6 +1133,9 @@ export type Database = {
         };
         Update: {
           finished_at?: string | null;
+          sla_paused_seconds?: number;
+          sla_paused_since?: string | null;
+          sla_due_at?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1324,6 +1333,63 @@ export type Database = {
           quantity?: number;
           amount?: number;
           restocked?: boolean;
+        };
+        Relationships: [];
+      };
+      sla_settings: {
+        Row: {
+          organization_id: string;
+          hours_mode: string;
+          schedule: Json;
+          warning_pct: number;
+          critical_pct: number;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          hours_mode?: string;
+          schedule?: Json;
+          warning_pct?: number;
+          critical_pct?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          hours_mode?: string;
+          schedule?: Json;
+          warning_pct?: number;
+          critical_pct?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      sla_holidays: {
+        Row: {
+          id: string;
+          organization_id: string;
+          day: string;
+          name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          day: string;
+          name: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          day?: string;
+          name?: string;
+          created_at?: string;
         };
         Relationships: [];
       };

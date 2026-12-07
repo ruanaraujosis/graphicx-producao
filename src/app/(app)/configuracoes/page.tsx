@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   ShoppingCart,
   Tag,
+  Timer,
   Tv,
   Users,
 } from "lucide-react";
@@ -56,6 +57,14 @@ const SECTIONS: {
     description: "Limites de desconto do vendedor e do gerente, avisos e impressão.",
     icon: ShoppingCart,
     tone: "teal",
+    permission: "configuracoes.ver",
+  },
+  {
+    href: "/configuracoes/sla",
+    title: "SLA da OS",
+    description: "Horas corridas ou comerciais, expediente, feriados e as cores do prazo.",
+    icon: Timer,
+    tone: "warning",
     permission: "configuracoes.ver",
   },
   {

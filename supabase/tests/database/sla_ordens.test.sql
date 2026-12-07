@@ -1,9 +1,9 @@
--- SLA das ordens de serviço: conclusão (finished_at) e relatório de desempenho.
+-- SLA das ordens de serviço: conclusão no envio, pausas, horas comerciais e relatório.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(7);
+select plan(12);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a7', 'admin@sla.local'),
@@ -33,13 +33,44 @@ select is((select finished_at from public.orders where id = '30000000-0000-0000-
 
 update public.orders set status = 'expedicao'
 where id in ('30000000-0000-0000-0000-0000000000a7', '30000000-0000-0000-0000-0000000000a8');
+select is((select finished_at from public.orders where id = '30000000-0000-0000-0000-0000000000a7'),
+  null, 'Expedição ainda não conclui a OS');
+
+update public.orders set status = 'enviado'
+where id in ('30000000-0000-0000-0000-0000000000a7', '30000000-0000-0000-0000-0000000000a8');
 select isnt((select finished_at from public.orders where id = '30000000-0000-0000-0000-0000000000a7'),
-  null, 'chegar em Expedição conclui a OS');
+  null, 'o envio conclui a OS');
 
 update public.orders set status = 'acabamento' where id = '30000000-0000-0000-0000-0000000000a7';
 select is((select finished_at from public.orders where id = '30000000-0000-0000-0000-0000000000a7'),
   null, 'voltar de etapa desfaz a conclusão');
-update public.orders set status = 'expedicao' where id = '30000000-0000-0000-0000-0000000000a7';
+update public.orders set status = 'enviado' where id = '30000000-0000-0000-0000-0000000000a7';
+
+-- Pausa: esperar o cliente não conta.
+insert into public.orders (id, organization_id, customer_name, status, channel, created_by, confirmed_at)
+values ('30000000-0000-0000-0000-0000000000a9', '10000000-0000-0000-0000-0000000000a7', 'Caio',
+        'aguardando_arte', 'balcao', '00000000-0000-0000-0000-0000000000a7', now() - interval '3 hours');
+update public.orders set sla_paused_since = now() - interval '1 hour'
+where id = '30000000-0000-0000-0000-0000000000a9';
+update public.orders set status = 'aprovado' where id = '30000000-0000-0000-0000-0000000000a9';
+select is((select (round(sla_paused_seconds), sla_paused_since is null)::text from public.orders
+           where id = '30000000-0000-0000-0000-0000000000a9'),
+  '(3600,t)', 'sair da espera soma a pausa');
+
+-- Horas comerciais: expediente seg–sex 8h–18h, sáb 8h–12h, e feriados.
+insert into public.sla_settings (organization_id, hours_mode)
+values ('10000000-0000-0000-0000-0000000000a7', 'comerciais');
+select is(private.sla_work_seconds('10000000-0000-0000-0000-0000000000a7',
+            '2026-12-07 07:00-03', '2026-12-08 10:00-03'),
+  43200::numeric, 'conta só o expediente (10h na segunda + 2h na terça)');
+insert into public.sla_holidays (organization_id, day, name)
+values ('10000000-0000-0000-0000-0000000000a7', '2026-12-08', 'Feriado local');
+select is(private.sla_work_seconds('10000000-0000-0000-0000-0000000000a7',
+            '2026-12-07 07:00-03', '2026-12-08 10:00-03'),
+  36000::numeric, 'feriado não conta');
+select is(private.sla_add_days('10000000-0000-0000-0000-0000000000a7', '2026-12-11 10:00-03', 1),
+  '2026-12-12 12:00-03'::timestamptz, 'prazo padrão de 1 dia útil termina no fim do próximo expediente');
+delete from public.sla_settings where organization_id = '10000000-0000-0000-0000-0000000000a7';
 
 set local "request.jwt.claims" to
   '{"sub":"00000000-0000-0000-0000-0000000000a7","role":"authenticated","aal":"aal2"}';
