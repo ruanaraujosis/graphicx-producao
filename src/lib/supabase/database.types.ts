@@ -3027,6 +3027,19 @@ export type Database = {
         Args: { p_order: string; p_reason: string; p_key: string };
         Returns: string;
       };
+      sales_report: {
+        Args: {
+          p_org: string;
+          p_from: string;
+          p_to: string;
+          p_group?: string;
+          p_channel?: string | null;
+          p_status?: string | null;
+          p_seller?: string | null;
+          p_customer?: string | null;
+        };
+        Returns: Json;
+      };
       customer_overdue: {
         Args: { p_customer: string };
         Returns: { overdue_count: number; overdue_total: number; oldest_due: string | null }[];
@@ -3057,6 +3070,7 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
       };
+      art_link_state: { Args: { p_token: string }; Returns: Json };
       resolve_art_link: {
         Args: { p_token: string };
         Returns: { link_id: string; organization_id: string; order_id: string }[];
