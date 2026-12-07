@@ -40,7 +40,10 @@ select throws_ok(
                                       '00000000-0000-0000-0000-0000000000b8') $$,
   '23514', null, 'o responsável precisa ser da gráfica');
 
+-- A troca de etapa no app passa por função própria; aqui direto, como superusuário.
+reset role;
 update public.orders set status = 'em_impressao' where id = '30000000-0000-0000-0000-0000000000b7';
+set local role authenticated;
 select is((select assignee_id from public.orders where id = '30000000-0000-0000-0000-0000000000b7'),
   null, 'etapa nova começa sem responsável');
 
