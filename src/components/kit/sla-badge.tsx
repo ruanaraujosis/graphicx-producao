@@ -39,6 +39,7 @@ const TONES: Record<SlaState, { pill: string; bar: string }> = {
     pill: "bg-destructive text-destructive-foreground",
     bar: "bg-destructive-foreground",
   },
+  pausado: { pill: "bg-muted text-muted-foreground", bar: "bg-muted-foreground/60" },
   concluido: { pill: "bg-success-soft text-success", bar: "bg-success" },
   concluido_atrasado: { pill: "bg-destructive/10 text-destructive", bar: "bg-destructive" },
 };
