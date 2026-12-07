@@ -46,6 +46,9 @@ export async function saveOrder(
     description: i.description,
     quantity: i.quantity,
     unit_price: i.unit_price,
+    width_cm: i.width_cm,
+    height_cm: i.height_cm,
+    finishing: i.finishing,
   }));
 
   const supabase = await createClient();

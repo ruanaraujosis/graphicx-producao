@@ -24,6 +24,7 @@ import {
 } from "@/lib/orders/status";
 import { orderQrPng, orderUrl } from "@/lib/orders/qrcode";
 import { SaleReversal } from "../../vendas/sale-reversal";
+import { formatMeasure } from "@/lib/orders/service-order";
 import { OrderQrDialog } from "./order-qr-dialog";
 import { ProofPins } from "./proof-pins";
 import { ShopeeInvoice } from "./shopee-invoice";
@@ -69,7 +70,7 @@ async function Pedido({ params }: { params: Params }) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -222,6 +223,14 @@ async function Pedido({ params }: { params: Params }) {
               </a>
             </Button>
           )}
+          {order.kind !== "venda" && status !== "cancelado" && (
+            <Button variant="outline" asChild>
+              <a href={`/imprimir/os/${order.id}`} target="_blank" rel="noreferrer">
+                <Printer />
+                Imprimir OS
+              </a>
+            </Button>
+          )}
           {order.kind === "venda" && (
             <Button variant="outline" asChild>
               <a href={`/imprimir/vendas/${order.id}`} target="_blank" rel="noreferrer">
@@ -271,6 +280,13 @@ async function Pedido({ params }: { params: Params }) {
                       {i.quantity.toLocaleString("pt-BR")} × {formatCurrency(i.unit_price)}
                       {i.product_variants?.sku ? ` · ${i.product_variants.sku}` : " · avulso"}
                     </p>
+                    {(formatMeasure(i.width_cm, i.height_cm) || i.finishing) && (
+                      <p className="text-xs text-muted-foreground">
+                        {[formatMeasure(i.width_cm, i.height_cm), i.finishing]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     {i.variant_id && (
