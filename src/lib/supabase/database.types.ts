@@ -1040,6 +1040,7 @@ export type Database = {
           sla_paused_seconds: number;
           sla_paused_since: string | null;
           sla_due_at: string | null;
+          assignee_id: string | null;
           package_number: string | null;
           channel_fee: number | null;
           shipment_arranged_at: string | null;
@@ -1088,6 +1089,7 @@ export type Database = {
           sla_paused_seconds?: number;
           sla_paused_since?: string | null;
           sla_due_at?: string | null;
+          assignee_id?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1136,6 +1138,7 @@ export type Database = {
           sla_paused_seconds?: number;
           sla_paused_since?: string | null;
           sla_due_at?: string | null;
+          assignee_id?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1565,6 +1568,10 @@ export type Database = {
           actor_id: string | null;
           actor_label: string | null;
           created_at: string;
+          subject_id: string | null;
+          attachment_path: string | null;
+          attachment_name: string | null;
+          attachment_size: number | null;
         };
         Insert: {
           id?: never;
@@ -1577,6 +1584,10 @@ export type Database = {
           actor_id?: string | null;
           actor_label?: string | null;
           created_at?: string;
+          subject_id?: string | null;
+          attachment_path?: string | null;
+          attachment_name?: string | null;
+          attachment_size?: number | null;
         };
         Update: {
           id?: never;
@@ -1589,6 +1600,10 @@ export type Database = {
           actor_id?: string | null;
           actor_label?: string | null;
           created_at?: string;
+          subject_id?: string | null;
+          attachment_path?: string | null;
+          attachment_name?: string | null;
+          attachment_size?: number | null;
         };
         Relationships: [
           {
@@ -3100,6 +3115,23 @@ export type Database = {
         Args: { p_org: string; p_from: string; p_to: string };
         Returns: Json;
       };
+      set_order_assignee: {
+        Args: { p_order: string; p_user: string | null };
+        Returns: undefined;
+      };
+      order_audit: {
+        Args: { p_order: string };
+        Returns: {
+          id: number;
+          table_name: string;
+          action: string;
+          changed_fields: string[] | null;
+          old_data: Json | null;
+          new_data: Json | null;
+          actor_id: string | null;
+          created_at: string;
+        }[];
+      };
       sales_report: {
         Args: {
           p_org: string;
@@ -3210,7 +3242,8 @@ export type Database = {
         | "alteracao_pedida"
         | "arte_final"
         | "desconto_autorizado"
-        | "devolucao";
+        | "devolucao"
+        | "responsavel";
       order_kind: "producao" | "venda";
       sales_channel: "balcao" | "shopee" | "whatsapp";
       person_type: "pf" | "pj";
