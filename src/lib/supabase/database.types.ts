@@ -1411,6 +1411,9 @@ export type Database = {
       order_items: {
         Row: {
           complement: string | null;
+          finishing: string | null;
+          height_cm: number | null;
+          width_cm: number | null;
           id: string;
           organization_id: string;
           order_id: string;
@@ -1425,6 +1428,9 @@ export type Database = {
         };
         Insert: {
           complement?: string | null;
+          finishing?: string | null;
+          height_cm?: number | null;
+          width_cm?: number | null;
           id?: string;
           organization_id: string;
           order_id: string;
@@ -1439,6 +1445,9 @@ export type Database = {
         };
         Update: {
           complement?: string | null;
+          finishing?: string | null;
+          height_cm?: number | null;
+          width_cm?: number | null;
           id?: string;
           organization_id?: string;
           order_id?: string;

@@ -15,6 +15,9 @@ export const orderItemSchema = z.object({
   description: requiredText("a descrição do item", 1, 300),
   quantity: decimal({ label: "Quantidade", min: 0.001, max: 1_000_000 }),
   unit_price: decimal({ label: "Preço", min: 0, max: 10_000_000 }),
+  width_cm: decimal({ label: "Largura", min: 0.1, max: 100_000, optional: true }),
+  height_cm: decimal({ label: "Altura", min: 0.1, max: 100_000, optional: true }),
+  finishing: optionalText(200),
 });
 
 export const orderSchema = z.object({

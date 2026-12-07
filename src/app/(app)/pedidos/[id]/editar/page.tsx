@@ -27,7 +27,7 @@ async function EditarPedido({ params }: { params: PageProps<"/pedidos/[id]/edita
     supabase
       .from("orders")
       .select(
-        "id, number, status, channel, customer_id, customer_name, customer_phone, needs_art, due_date, payment_method_id, discount, shipping, notes, order_items(id, variant_id, description, quantity, unit_price, stock_state, position)",
+        "id, number, status, channel, customer_id, customer_name, customer_phone, needs_art, due_date, payment_method_id, discount, shipping, notes, order_items(id, variant_id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position)",
       )
       .eq("id", id)
       .eq("organization_id", membership.organizationId)
@@ -44,6 +44,9 @@ async function EditarPedido({ params }: { params: PageProps<"/pedidos/[id]/edita
       description: i.description,
       quantity: i.quantity,
       unit_price: i.unit_price,
+      width_cm: i.width_cm,
+      height_cm: i.height_cm,
+      finishing: i.finishing,
       locked: i.stock_state === "baixado",
     }));
 

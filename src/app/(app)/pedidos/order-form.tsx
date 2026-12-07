@@ -36,6 +36,9 @@ type Row = {
   description: string;
   quantity: string;
   unit_price: string;
+  width_cm: string;
+  height_cm: string;
+  finishing: string;
   /** Preço digitado à mão: não muda quando o canal muda. */
   priceEdited: boolean;
   /** Item baixado do estoque: não pode mudar quantidade nem produto. */
@@ -60,6 +63,9 @@ export type OrderFormInitial = {
     description: string;
     quantity: number;
     unit_price: number;
+    width_cm: number | null;
+    height_cm: number | null;
+    finishing: string | null;
     locked: boolean;
   }[];
 };
@@ -112,6 +118,9 @@ export function OrderForm({
       description: i.description,
       quantity: br(i.quantity),
       unit_price: money(i.unit_price),
+      width_cm: i.width_cm === null ? "" : br(i.width_cm),
+      height_cm: i.height_cm === null ? "" : br(i.height_cm),
+      finishing: i.finishing ?? "",
       priceEdited: true,
       locked: i.locked,
     })) ?? [],
@@ -142,6 +151,9 @@ export function OrderForm({
         description: v.label,
         quantity: "1",
         unit_price: money(v.prices[channel]),
+        width_cm: "",
+        height_cm: "",
+        finishing: "",
         priceEdited: false,
       },
     ]);
@@ -162,6 +174,9 @@ export function OrderForm({
         description: "",
         quantity: "1",
         unit_price: "0,00",
+        width_cm: "",
+        height_cm: "",
+        finishing: "",
         priceEdited: true,
       },
     ]);
@@ -223,6 +238,9 @@ export function OrderForm({
         description: r.description,
         quantity: r.quantity,
         unit_price: r.unit_price,
+        width_cm: r.width_cm,
+        height_cm: r.height_cm,
+        finishing: r.finishing,
       })),
     };
     const check = orderSchema.safeParse(payload);
@@ -414,6 +432,46 @@ export function OrderForm({
                   >
                     <Trash2 />
                   </Button>
+                  <div className="col-span-2 grid grid-cols-2 gap-2 @xl:col-span-5 @xl:grid-cols-[7rem_7rem_1fr]">
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor={`${ids}-${r.key}-w`} className="text-xs">
+                        Largura (cm)
+                      </Label>
+                      <Input
+                        id={`${ids}-${r.key}-w`}
+                        inputMode="decimal"
+                        value={r.width_cm}
+                        placeholder="Ex.: 270"
+                        onChange={(e) => update(r.key, { width_cm: e.target.value })}
+                        className="text-right"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor={`${ids}-${r.key}-h`} className="text-xs">
+                        Altura (cm)
+                      </Label>
+                      <Input
+                        id={`${ids}-${r.key}-h`}
+                        inputMode="decimal"
+                        value={r.height_cm}
+                        placeholder="Ex.: 80"
+                        onChange={(e) => update(r.key, { height_cm: e.target.value })}
+                        className="text-right"
+                      />
+                    </div>
+                    <div className="col-span-2 flex flex-col gap-1 @xl:col-span-1">
+                      <Label htmlFor={`${ids}-${r.key}-f`} className="text-xs">
+                        Acabamento
+                      </Label>
+                      <Input
+                        id={`${ids}-${r.key}-f`}
+                        value={r.finishing}
+                        maxLength={200}
+                        placeholder="Ex.: ilhós a cada 50 cm, refile, recorte"
+                        onChange={(e) => update(r.key, { finishing: e.target.value })}
+                      />
+                    </div>
+                  </div>
                   {(short || r.locked) && (
                     <p
                       className={cn(
