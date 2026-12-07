@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { orderNumber, isBefore, type OrderStatus } from "@/lib/orders/status";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ClientUploader, ProofReview } from "./client-art";
+import { LiveRefresh } from "./live-refresh";
 import { clientIp, isTokenFormat } from "./link";
 
 export const metadata: Metadata = {
@@ -88,7 +89,7 @@ async function ArtePublica({ params }: { params: PageProps<"/a/[token]">["params
   if (!link) return invalid;
 
   // Tudo filtrado pelo pedido do link.
-  const [orgRes, orderRes, versionsRes, reviewsRes, filesRes] = await Promise.all([
+  const [orgRes, orderRes, versionsRes, reviewsRes, filesRes, stateRes] = await Promise.all([
     admin.from("organizations").select("name").eq("id", link.organization_id).single(),
     admin
       .from("orders")
@@ -110,6 +111,7 @@ async function ArtePublica({ params }: { params: PageProps<"/a/[token]">["params
       .select("file_name, created_at")
       .eq("order_id", link.order_id)
       .order("created_at", { ascending: false }),
+    admin.rpc("art_link_state", { p_token: token }),
   ]);
   const order = orderRes.data;
   if (!order) return invalid;
@@ -138,6 +140,14 @@ async function ArtePublica({ params }: { params: PageProps<"/a/[token]">["params
           {items.map((i) => `${i.quantity.toLocaleString("pt-BR")}× ${i.description}`).join(" · ")}
         </p>
       </header>
+
+      {status !== "cancelado" && (
+        <LiveRefresh
+          token={token}
+          stamp={(stateRes.data as { stamp?: string } | null)?.stamp ?? null}
+          pendingVersion={pending?.id ?? null}
+        />
+      )}
 
       {status === "cancelado" ? (
         <Notice

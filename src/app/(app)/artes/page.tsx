@@ -5,6 +5,7 @@ import { ListSkeleton } from "@/components/kit/back-link";
 import { ChannelBadge } from "@/components/kit/channel-badge";
 import { Pill } from "@/components/kit/data-list";
 import { DueBadge, StatusPill } from "@/components/kit/order-badges";
+import { EnableArtNotifications } from "@/components/shell/art-watcher";
 import { PageHeader } from "@/components/kit/page-header";
 import { StatCard } from "@/components/kit/stat-card";
 import { requireOrg } from "@/lib/auth/dal";
@@ -34,7 +35,8 @@ export default function ArtesPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Artes"
-        description="Fila do designer: o que criar, o que espera o cliente e o que está em aprovação."
+        description="Fila do designer: o que criar, o que espera o cliente e o que está em aprovação. Atualiza sozinha."
+        actions={<EnableArtNotifications />}
       />
       <Suspense fallback={<ListSkeleton />}>
         <Fila />
