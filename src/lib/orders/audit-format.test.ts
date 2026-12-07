@@ -22,10 +22,7 @@ describe("alterações da OS", () => {
     expect(e?.title).toBe("Alterou a OS");
     expect(
       e?.changes.map((c) => `${c.field}: ${c.before} → ${c.after}`.replace(/\s/g, " ")),
-    ).toEqual([
-      "Responsável: — → Bia",
-      "Desconto: R$ 0,00 → R$ 10,00",
-    ]);
+    ).toEqual(["Responsável: — → Bia", "Desconto: R$ 0,00 → R$ 10,00"]);
   });
 
   it("descreve itens incluídos e ignora mudanças só técnicas", () => {

@@ -48,4 +48,11 @@ export type OrderItemInput = z.input<typeof orderItemSchema>;
 export const commentSchema = z.object({
   order_id: z.uuid(),
   message: requiredText("o comentário", 1, 2000),
+  attachment: z
+    .object({
+      path: z.string().min(1).max(400),
+      name: z.string().min(1).max(255),
+      size: z.number().int().min(0).max(52428800),
+    })
+    .nullish(),
 });

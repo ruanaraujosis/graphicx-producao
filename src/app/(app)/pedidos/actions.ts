@@ -1,6 +1,7 @@
 ﻿"use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { customerSchema } from "@/app/(app)/cadastros/clientes/schema";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
@@ -9,6 +10,7 @@ import { ilikeTerm } from "@/lib/list-params";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 import { commentSchema, orderSchema } from "./schema";
+import { MAX_ART_FILE_BYTES, artPath, isArtPathOf } from "@/lib/art/files";
 
 function revalidateOrders(id?: string) {
   revalidatePath("/pedidos");
@@ -154,12 +156,21 @@ export async function addOrderComment(input: unknown): Promise<ActionResult> {
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Comentário inválido." };
+  const { attachment } = parsed.data;
+  if (
+    attachment &&
+    !isArtPathOf(attachment.path, membership.organizationId, parsed.data.order_id, "anexos")
+  )
+    return { ok: false, error: "Anexo inválido." };
   const supabase = await createClient();
   const { error } = await supabase.from("order_events").insert({
     organization_id: membership.organizationId,
     order_id: parsed.data.order_id,
     type: "comentario",
     message: parsed.data.message,
+    attachment_path: attachment?.path ?? null,
+    attachment_name: attachment?.name ?? null,
+    attachment_size: attachment?.size ?? null,
   });
   if (error) {
     return {
@@ -169,6 +180,58 @@ export async function addOrderComment(input: unknown): Promise<ActionResult> {
   }
   revalidatePath(`/pedidos/${parsed.data.order_id}`);
   return { ok: true, message: "Comentário registrado." };
+}
+
+const COMMENT_PERMISSIONS = [
+  "pedidos.gerenciar",
+  "artes.gerenciar",
+  "pcp.gerenciar",
+  "expedicao.gerenciar",
+] as const;
+
+/** Caminho para o navegador enviar o anexo do comentário (o RLS do Storage confere). */
+export async function prepareOrderAttachment(input: {
+  orderId: string;
+  fileName: string;
+  size: number;
+}): Promise<ActionResult<{ path: string }>> {
+  const { membership } = await requireOrg([...COMMENT_PERMISSIONS]);
+  if (!z.uuid().safeParse(input.orderId).success || !input.fileName)
+    return { ok: false, error: "Arquivo inválido." };
+  if (!(input.size > 0) || input.size > MAX_ART_FILE_BYTES)
+    return { ok: false, error: "Arquivo grande demais (máximo 50 MB)." };
+  const supabase = await createClient();
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", input.orderId)
+    .eq("organization_id", membership.organizationId)
+    .maybeSingle();
+  if (!order) return { ok: false, error: "Pedido não encontrado." };
+  return {
+    ok: true,
+    message: "",
+    data: { path: artPath(membership.organizationId, order.id, "anexos", input.fileName) },
+  };
+}
+
+/** Designa (ou tira) o responsável pela etapa atual da OS. */
+export async function setOrderAssignee(
+  orderId: string,
+  userId: string | null,
+): Promise<ActionResult> {
+  await requireOrg([...COMMENT_PERMISSIONS]);
+  if (!z.uuid().safeParse(orderId).success || (userId && !z.uuid().safeParse(userId).success))
+    return { ok: false, error: "Dados inválidos." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_order_assignee", { p_order: orderId, p_user: userId });
+  if (error)
+    return {
+      ok: false,
+      error: dbErrorMessage(error, { fallback: "Não foi possível mudar o responsável." }),
+    };
+  revalidateOrders(orderId);
+  return { ok: true, message: userId ? "Responsável definido." : "Etapa sem responsável." };
 }
 
 /** Cadastra o cliente sem sair do pedido (quem cria pedidos pode cadastrar clientes). */

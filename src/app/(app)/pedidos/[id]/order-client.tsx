@@ -10,8 +10,11 @@ import {
   Link2Off,
   Loader2,
   MessageCircle,
+  Paperclip,
   Send,
   Upload,
+  UserCheck,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
@@ -46,7 +49,12 @@ import {
   type OrderStatus,
 } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/client";
-import { addOrderComment, changeOrderStatus } from "../actions";
+import {
+  addOrderComment,
+  changeOrderStatus,
+  prepareOrderAttachment,
+  setOrderAssignee,
+} from "../actions";
 import {
   artDownloadUrl,
   attachClientFile,
@@ -422,7 +430,9 @@ export function DownloadButton({
 export function CommentForm({ orderId }: { orderId: string }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
   const id = useId();
   return (
     <form
@@ -430,10 +440,32 @@ export function CommentForm({ orderId }: { orderId: string }) {
       onSubmit={(e) => {
         e.preventDefault();
         startTransition(async () => {
-          const r = await addOrderComment({ order_id: orderId, message });
+          let attachment = null;
+          if (file) {
+            const prep = await prepareOrderAttachment({
+              orderId,
+              fileName: file.name,
+              size: file.size,
+            });
+            if (!prep.ok) {
+              toast.error(prep.error);
+              return;
+            }
+            const { error } = await createClient()
+              .storage.from(ART_BUCKET)
+              .upload(prep.data.path, file, { contentType: file.type || undefined, upsert: false });
+            if (error) {
+              toast.error("Falha no envio do anexo. Tente de novo.");
+              return;
+            }
+            attachment = { path: prep.data.path, name: file.name, size: file.size };
+          }
+          const r = await addOrderComment({ order_id: orderId, message, attachment });
           if (!r.ok) toast.error(r.error);
           else {
             setMessage("");
+            setFile(null);
+            if (fileInput.current) fileInput.current.value = "";
             router.refresh();
           }
         });
@@ -450,15 +482,112 @@ export function CommentForm({ orderId }: { orderId: string }) {
         placeholder="Escreva um comentário para a equipe"
         onChange={(e) => setMessage(e.target.value)}
       />
-      <Button
-        type="submit"
-        variant="outline"
-        className="self-end"
-        disabled={pending || !message.trim()}
-      >
-        {pending ? <Loader2 className="animate-spin" /> : <Send />}
-        Comentar
-      </Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <input
+          ref={fileInput}
+          type="file"
+          className="sr-only"
+          id={`${id}-file`}
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            if (f && f.size > MAX_ART_FILE_BYTES) {
+              toast.error("Arquivo grande demais (máximo 50 MB).");
+              e.target.value = "";
+              return;
+            }
+            setFile(f);
+          }}
+        />
+        {file ? (
+          <span className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+            <Paperclip className="size-4 shrink-0" aria-hidden />
+            <span className="max-w-48 truncate">{file.name}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-9"
+              aria-label="Tirar o anexo"
+              onClick={() => {
+                setFile(null);
+                if (fileInput.current) fileInput.current.value = "";
+              }}
+            >
+              <X />
+            </Button>
+          </span>
+        ) : (
+          <Button type="button" variant="ghost" asChild>
+            <label htmlFor={`${id}-file`} className="cursor-pointer">
+              <Paperclip />
+              Anexar
+            </label>
+          </Button>
+        )}
+        <Button type="submit" variant="outline" disabled={pending || !message.trim()}>
+          {pending ? <Loader2 className="animate-spin" /> : <Send />}
+          Comentar
+        </Button>
+      </div>
     </form>
+  );
+}
+
+/** Responsável pela etapa atual: designar alguém da equipe ou assumir. */
+export function AssigneePicker({
+  orderId,
+  assigneeId,
+  currentUserId,
+  team,
+}: {
+  orderId: string;
+  assigneeId: string | null;
+  currentUserId: string;
+  team: { id: string; name: string }[];
+}) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const id = useId();
+  const set = (userId: string | null) =>
+    startTransition(async () => {
+      const r = await setOrderAssignee(orderId, userId);
+      if (!r.ok) toast.error(r.error);
+      else {
+        toast.success(r.message);
+        router.refresh();
+      }
+    });
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={id} className="sr-only">
+        Responsável
+      </Label>
+      <select
+        id={id}
+        className="min-h-11 rounded-lg border bg-background px-3 text-sm"
+        value={assigneeId ?? ""}
+        disabled={pending}
+        onChange={(e) => set(e.target.value || null)}
+      >
+        <option value="">Sem responsável</option>
+        {team.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      {assigneeId !== currentUserId && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11"
+          disabled={pending}
+          onClick={() => set(currentUserId)}
+        >
+          {pending ? <Loader2 className="animate-spin" /> : <UserCheck />}
+          Assumir esta etapa
+        </Button>
+      )}
+    </div>
   );
 }

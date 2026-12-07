@@ -114,7 +114,11 @@ export function formatAudit(rows: AuditRow[], names: Map<string, string>): Audit
       .filter((f) => f in fields)
       .map((f) => {
         const [label, kind] = fields[f];
-        return { field: label, before: show(before[f], kind, names), after: show(after[f], kind, names) };
+        return {
+          field: label,
+          before: show(before[f], kind, names),
+          after: show(after[f], kind, names),
+        };
       })
       .filter((c) => c.before !== c.after);
     if (!changes.length) continue;
