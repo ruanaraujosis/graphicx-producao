@@ -147,3 +147,15 @@ export async function submitReview(token: string, input: unknown): Promise<Actio
         : "Pedido de alteração enviado. Você recebe uma nova prova em breve.",
   };
 }
+
+export type ArtLinkState = { stamp: string; pendingVersion: string | null; status: string };
+
+/** Estado resumido do pedido: o link consulta de tempos em tempos para se atualizar sozinho. */
+export async function artLinkState(token: string): Promise<ArtLinkState | null> {
+  const g = await guard(token, "arte-estado", 240);
+  if (!g.ok) return null;
+  const { data } = await g.admin.rpc("art_link_state", { p_token: token });
+  const s = data as { stamp?: string; pending_version?: string | null; status?: string } | null;
+  if (!s?.stamp) return null;
+  return { stamp: s.stamp, pendingVersion: s.pending_version ?? null, status: s.status ?? "" };
+}

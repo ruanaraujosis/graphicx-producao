@@ -3061,6 +3061,7 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
       };
+      art_link_state: { Args: { p_token: string }; Returns: Json };
       resolve_art_link: {
         Args: { p_token: string };
         Returns: { link_id: string; organization_id: string; order_id: string }[];
