@@ -46,9 +46,9 @@ set local "request.jwt.claims" to
 set local role authenticated;
 
 select is(
-  (select public.sla_report('10000000-0000-0000-0000-0000000000a7',
+  ((select public.sla_report('10000000-0000-0000-0000-0000000000a7',
      (now() at time zone 'America/Sao_Paulo')::date - 1,
-     (now() at time zone 'America/Sao_Paulo')::date) -> 'summary'
+     (now() at time zone 'America/Sao_Paulo')::date) -> 'summary')
    - 'avg_lead_hours' - 'avg_delay_hours' - 'avg_sla_pct'),
   '{"finished": 2, "with_deadline": 2, "on_time": 1, "late": 1}'::jsonb,
   'relatório conta concluídas no prazo e com atraso');
