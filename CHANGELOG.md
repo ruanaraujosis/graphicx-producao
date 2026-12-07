@@ -19,6 +19,7 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 - **Medida e acabamento no item do pedido:** largura e altura (cm) e acabamento em cada item, no cadastro e na edição do pedido, mostrados na tela do pedido e na OS.
 - **Artes em tempo real:** o link de aprovação do cliente se atualiza sozinho (consulta leve a cada 15 s) e avisa quando chega uma prova nova; com a permissão do cliente, o aparelho também avisa enquanto a página estiver aberta. Na equipe, o pedido e a fila de Artes se atualizam na hora, e quem está logado recebe um aviso (na tela e, se permitir, do computador) quando o cliente envia um arquivo, aprova ou pede alteração.
 - **Relatório de vendas (Fase 10.2):** novo menu **Relatórios** (permissão **Relatórios → ver**) com `/relatorios/vendas`. Filtros de período (atalhos ou datas), canal, status, colaborador e cliente. Cards de receita bruta, receita líquida (menos taxas), pedidos, ticket médio, cancelados e devoluções, com variação sobre o período anterior e a definição de cada número na tela. Evolução por dia, semana ou mês com o período anterior e o mesmo período do ano passado; vendas por colaborador e por equipe (sem Shopee), por canal, produtos e variações mais vendidos, clientes com histórico, dias e horários de pico e conversão de orçamentos. Lista dos pedidos que entraram na conta e exportação em CSV ou Excel. Orçamentos e cancelados ficam fora da receita, como no DRE.
+- **Painel touch de produção** (`/painel/producao`, atalho em Produção): tela cheia para TV ou tablet na fábrica com as filas **Fila para imprimir**, **Imprimindo** e **Acabamento**, em ordem de prazo. Cada cartão mostra número, cliente, prazo, canal, miniatura da arte aprovada, itens com medida e acabamento, e um botão grande para concluir a etapa (o pedido segue para a próxima na hora, com **Desfazer** por 10 segundos). Setores para cada TV (Tudo, Impressão, Acabamento), aba **Feito hoje** com quem concluiu e a que horas, atualização em tempo real, relógio e botão de tela cheia.
 - **Permissão Alterar preço de produto com ficha técnica** (`pedidos.alterar_preco`): sem ela, o preço desses produtos fica travado no do cadastro, na venda e no pedido. Produtos sem ficha técnica continuam com preço livre no pedido.
 
 ### Alterado
@@ -28,6 +29,10 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 ### Segurança
 
 - **Limite de tentativas de senha no login:** depois de 5 senhas erradas na mesma conta (ou 20 no mesmo IP) em 15 minutos, o login fica bloqueado até a janela passar, com aviso para usar “Esqueci minha senha”. Entrar com a senha certa zera a contagem da conta. A mensagem é a mesma para contas que existem ou não.
+
+### Corrigido
+
+- Mensagens de erro dos pedidos apareciam com acentos quebrados ("NÃ£o foi possÃ­vel").
 
 ## [1.6.2] - 2026-11-18
 

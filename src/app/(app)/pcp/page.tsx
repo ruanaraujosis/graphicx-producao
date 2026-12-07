@@ -1,4 +1,7 @@
+import { MonitorPlay } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
+import { Button } from "@/components/ui/button";
 import { ListSkeleton } from "@/components/kit/back-link";
 import { PageHeader } from "@/components/kit/page-header";
 import { requireOrg } from "@/lib/auth/dal";
@@ -15,6 +18,14 @@ export default function PcpPage() {
       <PageHeader
         title="Produção"
         description="Quadro em tempo real, ordenado pela data limite de postagem."
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/painel/producao">
+              <MonitorPlay />
+              Painel touch (TV)
+            </Link>
+          </Button>
+        }
       />
       <Suspense fallback={<ListSkeleton />}>
         <Quadro />

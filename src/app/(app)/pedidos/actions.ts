@@ -17,7 +17,7 @@ function revalidateOrders(id?: string) {
   if (id) revalidatePath(`/pedidos/${id}`);
 }
 
-/** Cria (orÃ§amento ou pedido) ou atualiza um pedido com os itens, numa transaÃ§Ã£o. */
+/** Cria (orçamento ou pedido) ou atualiza um pedido com os itens, numa transação. */
 export async function saveOrder(
   input: unknown,
   id?: string,
@@ -61,7 +61,7 @@ export async function saveOrder(
     if (error) {
       return {
         ok: false,
-        error: dbErrorMessage(error, { fallback: "NÃ£o foi possÃ­vel salvar o pedido." }),
+        error: dbErrorMessage(error, { fallback: "Não foi possível salvar o pedido." }),
       };
     }
     revalidateOrders(id);
@@ -79,21 +79,21 @@ export async function saveOrder(
     return {
       ok: false,
       error: error
-        ? dbErrorMessage(error, { fallback: "NÃ£o foi possÃ­vel criar o pedido." })
-        : "NÃ£o foi possÃ­vel criar o pedido.",
+        ? dbErrorMessage(error, { fallback: "Não foi possível criar o pedido." })
+        : "Não foi possível criar o pedido.",
     };
   }
   revalidateOrders();
   return {
     ok: true,
-    message: v.as_quote ? "OrÃ§amento criado." : "Pedido criado.",
+    message: v.as_quote ? "Orçamento criado." : "Pedido criado.",
     data: { id: data },
   };
 }
 
 export type CustomerHit = { id: string; name: string; phone: string | null };
 
-/** Busca rÃ¡pida de clientes para o formulÃ¡rio do pedido. */
+/** Busca rápida de clientes para o formulário do pedido. */
 export async function searchCustomers(q: string): Promise<CustomerHit[]> {
   const { membership } = await requireOrg(["pedidos.gerenciar", "vendas.gerenciar"]);
   const term = q.trim();
@@ -126,7 +126,7 @@ export async function changeOrderStatus(
     "expedicao.gerenciar",
   ]);
   if (!(ORDER_STATUSES as readonly string[]).includes(status)) {
-    return { ok: false, error: "Status invÃ¡lido." };
+    return { ok: false, error: "Status inválido." };
   }
   const supabase = await createClient();
   const { error } = await supabase.rpc("change_order_status", {
@@ -137,7 +137,7 @@ export async function changeOrderStatus(
   if (error) {
     return {
       ok: false,
-      error: dbErrorMessage(error, { fallback: "NÃ£o foi possÃ­vel mudar o status." }),
+      error: dbErrorMessage(error, { fallback: "Não foi possível mudar o status." }),
     };
   }
   revalidateOrders(orderId);
@@ -153,7 +153,7 @@ export async function addOrderComment(input: unknown): Promise<ActionResult> {
   ]);
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success)
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "ComentÃ¡rio invÃ¡lido." };
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Comentário inválido." };
   const supabase = await createClient();
   const { error } = await supabase.from("order_events").insert({
     organization_id: membership.organizationId,
@@ -164,11 +164,11 @@ export async function addOrderComment(input: unknown): Promise<ActionResult> {
   if (error) {
     return {
       ok: false,
-      error: dbErrorMessage(error, { fallback: "NÃ£o foi possÃ­vel comentar." }),
+      error: dbErrorMessage(error, { fallback: "Não foi possível comentar." }),
     };
   }
   revalidatePath(`/pedidos/${parsed.data.order_id}`);
-  return { ok: true, message: "ComentÃ¡rio registrado." };
+  return { ok: true, message: "Comentário registrado." };
 }
 
 /** Cadastra o cliente sem sair do pedido (quem cria pedidos pode cadastrar clientes). */
@@ -185,8 +185,8 @@ export async function createCustomerFromOrder(
     messages: {
       created: `Cliente ${parsed.data.name} cadastrado e selecionado no pedido.`,
       updated: "Cliente atualizado.",
-      unique: "JÃ¡ existe um cliente com esse CPF/CNPJ. Busque pelo nome.",
-      fallback: "NÃ£o foi possÃ­vel cadastrar o cliente.",
+      unique: "Já existe um cliente com esse CPF/CNPJ. Busque pelo nome.",
+      fallback: "Não foi possível cadastrar o cliente.",
     },
   });
 }
