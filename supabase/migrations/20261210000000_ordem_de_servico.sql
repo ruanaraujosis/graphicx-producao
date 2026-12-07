@@ -10,6 +10,9 @@ alter table public.order_items
   add column if not exists height_cm numeric(8, 1) check (height_cm is null or (height_cm > 0 and height_cm <= 100000)),
   add column if not exists finishing text check (finishing is null or char_length(finishing) <= 200);
 
+-- A equipe edita itens coluna a coluna (ver 20261011000000): libera as novas.
+grant update (width_cm, height_cm, finishing) on public.order_items to authenticated;
+
 comment on column public.order_items.width_cm is 'Largura da peça em cm (sai na ordem de serviço).';
 comment on column public.order_items.height_cm is 'Altura da peça em cm (sai na ordem de serviço).';
 comment on column public.order_items.finishing is 'Acabamento (ilhós, refile, recorte...), impresso na ordem de serviço.';
