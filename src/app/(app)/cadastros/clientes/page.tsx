@@ -1,3 +1,5 @@
+import { FolderOpen } from "lucide-react";
+import Link from "next/link";
 import { Suspense } from "react";
 import { BackLink, ListSkeleton } from "@/components/kit/back-link";
 import { ChannelBadge } from "@/components/kit/channel-badge";
@@ -32,6 +34,7 @@ async function Clientes({ searchParams }: { searchParams: Params }) {
   const canManage = can(membership.permissions, ["cadastros.gerenciar", "pedidos.gerenciar"]);
   // Pedidos do titular (LGPD): permissão própria, por ser irreversível.
   const canPrivacy = can(membership.permissions, "lgpd.gerenciar");
+  const canFiles = can(membership.permissions, "arquivos.ver");
   const { q, page, from, to } = parseListParams(await searchParams);
 
   const supabase = await createClient();
@@ -118,10 +121,19 @@ async function Clientes({ searchParams }: { searchParams: Params }) {
           },
         ]}
         actions={
-          canManage || canPrivacy
+          canManage || canPrivacy || canFiles
             ? (r) =>
                 r.anonymized_at ? null : (
                   <div className="flex justify-end gap-1">
+                    {canFiles && (
+                      <Link
+                        href={`/arquivos?cliente=${r.id}`}
+                        aria-label={`Arquivos de ${r.name}`}
+                        className="inline-flex size-11 items-center justify-center rounded-lg outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:size-9"
+                      >
+                        <FolderOpen className="size-4" aria-hidden />
+                      </Link>
+                    )}
                     {canManage && <CustomerFormDialog customer={r} />}
                     {canPrivacy && <CustomerPrivacyActions customer={r} />}
                   </div>

@@ -88,6 +88,12 @@ export const PERMISSION_MODULES = [
     actions: ["ver"],
   },
   {
+    key: "arquivos",
+    label: "Arquivos",
+    description: "Arquivos da gráfica: logos, modelos e artes, com pastas e etiquetas.",
+    actions: ["ver", "gerenciar"],
+  },
+  {
     key: "equipe",
     label: "Equipe e perfis",
     description: "Pessoas, perfis de acesso e senhas.",

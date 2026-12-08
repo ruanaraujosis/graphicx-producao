@@ -3,6 +3,7 @@ import {
   Building2,
   ChartColumn,
   Contact,
+  FolderOpen,
   House,
   Megaphone,
   Receipt,
@@ -78,6 +79,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: Contact,
     scope: "org",
     permission: ["cadastros.ver", "pedidos.ver", "estoque.ver", "financeiro.ver"],
+  },
+  {
+    href: "/arquivos",
+    label: "Arquivos",
+    icon: FolderOpen,
+    scope: "org",
+    permission: "arquivos.ver",
   },
   {
     href: "/marketing",
