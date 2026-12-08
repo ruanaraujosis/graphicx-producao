@@ -1,5 +1,6 @@
 import {
   Building2,
+  Code2,
   ChevronRight,
   PlugZap,
   ShieldCheck,
@@ -85,6 +86,14 @@ const SECTIONS: {
     permission: "configuracoes.ver",
   },
   {
+    href: "/configuracoes/api",
+    title: "API e webhooks",
+    description: "Chaves para o seu site ou sistema e avisos automáticos de pedidos e estoque.",
+    icon: Code2,
+    tone: "primary",
+    permission: "integracoes.gerenciar",
+  },
+  {
     href: "/configuracoes/tv",
     title: "Dispositivos de TV",
     description: "Painel da produção em tela cheia, com link só de leitura para cada TV.",
@@ -106,7 +115,11 @@ export default function ConfiguracoesPage() {
 }
 
 async function SectionsGrid() {
-  const { membership } = await requireOrg(["equipe.ver", "configuracoes.ver"]);
+  const { membership } = await requireOrg([
+    "equipe.ver",
+    "configuracoes.ver",
+    "integracoes.gerenciar",
+  ]);
   const visible = SECTIONS.filter((section) => can(membership.permissions, section.permission));
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

@@ -113,7 +113,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Configurações",
     icon: Settings,
     scope: "org",
-    permission: ["equipe.ver", "configuracoes.ver"],
+    permission: ["equipe.ver", "configuracoes.ver", "integracoes.gerenciar"],
   },
   { href: "/plataforma", label: "Plataforma", icon: Building2, scope: "platform" },
 ];
