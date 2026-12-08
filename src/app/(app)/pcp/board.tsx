@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GripVertical, Loader2, Palette, Radio } from "lucide-react";
+import { ArrowRight, GripVertical, Loader2, Palette, Radio, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -40,6 +40,8 @@ export type BoardOrder = {
   dueDate: string | null;
   needsArt: boolean;
   sla: SlaInput;
+  /** Nome do responsável pela etapa atual. */
+  assignee: string | null;
   items: string[];
 };
 
@@ -118,7 +120,9 @@ export function Board({
       return;
     }
     const before = orders;
-    setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, status: to } : o)));
+    setOrders((list) =>
+      list.map((o) => (o.id === order.id ? { ...o, status: to, assignee: null } : o)),
+    );
     startMoving(async () => {
       const r = await changeOrderStatus(order.id, to);
       if (!r.ok) {
@@ -292,6 +296,10 @@ function OrderCard({
           </span>
         )}
       </div>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        <UserRound className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">{order.assignee ?? "Sem responsável"}</span>
+      </p>
       {order.items.length > 0 && (
         <p className="line-clamp-2 text-xs text-muted-foreground">
           {order.items.slice(0, 2).join(" · ")}

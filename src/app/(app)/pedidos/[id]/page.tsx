@@ -1,4 +1,13 @@
-import { FileText, MessageCircle, Pencil, Phone, Printer, Tag } from "lucide-react";
+import {
+  FileText,
+  History,
+  MessageCircle,
+  Paperclip,
+  Pencil,
+  Phone,
+  Printer,
+  Tag,
+} from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -15,6 +24,11 @@ import { can } from "@/lib/auth/permissions";
 import { digits, formatPhone } from "@/lib/documents";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { todayIso } from "@/lib/orders/deadline";
+import { auditPeople, formatAudit } from "@/lib/orders/audit-format";
+import { formatDuration, hasSla, slaInputOf } from "@/lib/orders/sla";
+import { loadSlaConfig } from "@/lib/orders/sla-config";
+import { orderStages } from "@/lib/orders/stages";
+import { SlaBadge, SlaConfigProvider } from "@/components/kit/sla-badge";
 import {
   STATUS_LABELS,
   STOCK_STATE_LABELS,
@@ -34,6 +48,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   ArtLinkBox,
   ArtUploadButton,
+  AssigneePicker,
   CommentForm,
   DownloadButton,
   StatusActions,
@@ -63,14 +78,19 @@ const VERSION_STATUS = {
 
 async function Pedido({ params }: { params: Params }) {
   const { id } = await params;
-  const { membership } = await requireOrg(["pedidos.ver", "artes.ver", "pcp.ver", "expedicao.ver"]);
+  const { session, membership } = await requireOrg([
+    "pedidos.ver",
+    "artes.ver",
+    "pcp.ver",
+    "expedicao.ver",
+  ]);
   const perms = membership.permissions;
   const supabase = await createClient();
 
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -81,10 +101,12 @@ async function Pedido({ params }: { params: Params }) {
   const [eventsRes, linkRes, filesRes, versionsRes, reviewsRes] = await Promise.all([
     supabase
       .from("order_events")
-      .select("id, type, from_status, to_status, message, actor_id, actor_label, created_at")
+      .select(
+        "id, type, from_status, to_status, message, actor_id, actor_label, created_at, subject_id, attachment_path, attachment_name, attachment_size",
+      )
       .eq("order_id", id)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(300),
     can(perms, ["pedidos.ver", "artes.ver"])
       ? supabase
           .from("art_links")
@@ -126,12 +148,42 @@ async function Pedido({ params }: { params: Params }) {
   const files = filesRes.data ?? [];
   const reviews = reviewsRes.data ?? [];
 
-  // Nomes de quem agiu na linha do tempo.
-  const actorIds = [...new Set(events.map((e) => e.actor_id).filter(Boolean))] as string[];
-  const { data: people } = actorIds.length
-    ? await supabase.from("profiles").select("id, full_name").in("id", actorIds)
+  // Equipe (para o responsável), alterações (só quem administra) e anexos.
+  const [teamRes, auditRes, slaConfig] = await Promise.all([
+    supabase
+      .from("organization_members")
+      .select("user_id, profiles(full_name)")
+      .eq("organization_id", membership.organizationId),
+    membership.isAdmin
+      ? supabase.rpc("order_audit", { p_order: id })
+      : Promise.resolve({ data: null }),
+    loadSlaConfig(supabase, membership.organizationId),
+  ]);
+  const team = (teamRes.data ?? [])
+    .map((m) => ({ id: m.user_id, name: m.profiles?.full_name ?? "Sem nome" }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const auditRows = auditRes.data ?? [];
+
+  // Nomes de quem agiu na linha do tempo e nas alterações.
+  const nameById = new Map(team.map((p) => [p.id, p.name]));
+  const missing = [
+    ...new Set([...events.flatMap((e) => [e.actor_id, e.subject_id]), ...auditPeople(auditRows)]),
+  ].filter((x): x is string => !!x && !nameById.has(x));
+  if (missing.length) {
+    const { data: people } = await supabase
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", missing);
+    for (const p of people ?? []) nameById.set(p.id, p.full_name);
+  }
+  const audit = formatAudit(auditRows, nameById);
+  const stages = orderStages(events, new Date());
+
+  const attachmentPaths = events.map((e) => e.attachment_path).filter((x): x is string => !!x);
+  const { data: signedAttachments } = attachmentPaths.length
+    ? await supabase.storage.from(ART_BUCKET).createSignedUrls(attachmentPaths, 60 * 60)
     : { data: [] };
-  const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name]));
+  const attachmentUrl = new Map((signedAttachments ?? []).map((a) => [a.path, a.signedUrl]));
 
   // Miniaturas das provas (URLs temporárias).
   const imagePaths = versions
@@ -192,6 +244,11 @@ async function Pedido({ params }: { params: Params }) {
           <div className="flex flex-wrap gap-1.5">
             <StatusPill status={status} />
             <DueBadge due={order.due_date} status={status} today={todayIso()} />
+            {hasSla(order.kind, status) && (
+              <SlaConfigProvider config={slaConfig}>
+                <SlaBadge order={slaInputOf(order)} />
+              </SlaConfigProvider>
+            )}
             <ChannelBadge channel={order.channel} />
             {order.needs_art ? <Pill tone="info">Com arte</Pill> : <Pill>Sem arte</Pill>}
           </div>
@@ -503,12 +560,28 @@ async function Pedido({ params }: { params: Params }) {
                           (e.actor_id ? nameById.get(e.actor_id) : null) ??
                           "Sistema"}
                       </span>{" "}
-                      {eventText(e)}
+                      {eventText(e, e.subject_id ? nameById.get(e.subject_id) : undefined)}
                     </p>
                     {e.message && e.type !== "prova" && (
                       <p className="text-sm whitespace-pre-line text-muted-foreground">
                         {e.message}
                       </p>
+                    )}
+                    {e.attachment_path && (
+                      <a
+                        href={attachmentUrl.get(e.attachment_path) ?? "#"}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm hover:bg-muted"
+                      >
+                        <Paperclip className="size-4" aria-hidden />
+                        <span className="max-w-64 truncate">{e.attachment_name ?? "Anexo"}</span>
+                        {e.attachment_size != null && (
+                          <span className="text-xs text-muted-foreground">
+                            {formatBytes(e.attachment_size)}
+                          </span>
+                        )}
+                      </a>
                     )}
                     <p className="text-xs text-muted-foreground">{formatDateTime(e.created_at)}</p>
                   </div>
@@ -516,9 +589,107 @@ async function Pedido({ params }: { params: Params }) {
               ))}
             </ol>
           </Card>
+
+          {order.kind === "producao" && stages.length > 0 && (
+            <Card
+              title="Tempo em cada etapa"
+              description="Quanto a OS ficou em cada etapa e quem respondeu por ela."
+            >
+              <ol className="flex flex-col divide-y">
+                {stages.map((st, i) => (
+                  <li
+                    key={`${st.status}-${st.start}`}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <StatusPill status={st.status} />
+                      <span className="text-sm text-muted-foreground">
+                        {st.responsibleId
+                          ? (nameById.get(st.responsibleId) ?? "Alguém")
+                          : "Sem responsável"}
+                      </span>
+                    </span>
+                    <span className="text-sm tabular-nums">
+                      <span className="font-medium">
+                        {formatDuration(st.ms)}
+                        {!st.end && i === stages.length - 1 ? " (agora)" : ""}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · desde {formatDateTime(st.start)}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+
+          {audit.length > 0 && (
+            <Card
+              title="Alterações"
+              description="O que mudou na OS e nos itens, campo a campo. Só quem administra a gráfica vê."
+            >
+              <ol className="flex flex-col gap-3">
+                {audit.map((a) => (
+                  <li key={a.id} className="flex gap-3">
+                    <History className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="min-w-0">
+                      <p className="text-sm">
+                        <span className="font-medium">
+                          {a.actorId ? (nameById.get(a.actorId) ?? "Alguém") : "Sistema"}
+                        </span>{" "}
+                        {a.title.charAt(0).toLowerCase() + a.title.slice(1)}
+                      </p>
+                      {a.changes.length > 0 && (
+                        <ul className="mt-1 flex flex-col gap-0.5 text-sm">
+                          {a.changes.map((c) => (
+                            <li key={c.field} className="text-muted-foreground">
+                              <span className="text-foreground">{c.field}:</span>{" "}
+                              <span className="line-through decoration-muted-foreground/60">
+                                {c.before}
+                              </span>{" "}
+                              → <span className="text-foreground">{c.after}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="text-xs text-muted-foreground">{formatDateTime(a.at)}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
         </div>
 
         <div className="flex flex-col gap-4">
+          {order.kind === "producao" && !["enviado", "entregue", "cancelado"].includes(status) && (
+            <Card
+              title="Responsável pela etapa"
+              description={`Quem cuida da OS em ${STATUS_LABELS[status]}. Ao mudar de etapa, fica em aberto até alguém assumir.`}
+            >
+              {can(perms, [
+                "pedidos.gerenciar",
+                "artes.gerenciar",
+                "pcp.gerenciar",
+                "expedicao.gerenciar",
+              ]) ? (
+                <AssigneePicker
+                  orderId={order.id}
+                  assigneeId={order.assignee_id}
+                  currentUserId={session.id}
+                  team={team}
+                />
+              ) : (
+                <p className="text-sm">
+                  {order.assignee_id
+                    ? (nameById.get(order.assignee_id) ?? "Alguém")
+                    : "Sem responsável"}
+                </p>
+              )}
+            </Card>
+          )}
           <Card title="Resumo">
             <dl className="flex flex-col gap-1.5 text-sm">
               <Row label="Subtotal" value={formatCurrency(order.subtotal)} />
@@ -634,12 +805,17 @@ async function Pedido({ params }: { params: Params }) {
   );
 }
 
-function eventText(e: {
-  type: string;
-  from_status: OrderStatus | null;
-  to_status: OrderStatus | null;
-  message: string | null;
-}) {
+function eventText(
+  e: {
+    type: string;
+    from_status: OrderStatus | null;
+    to_status: OrderStatus | null;
+    message: string | null;
+    actor_id: string | null;
+    subject_id: string | null;
+  },
+  subjectName?: string,
+) {
   switch (e.type) {
     case "criado":
       return e.to_status === "orcamento" ? "criou o orçamento" : "criou o pedido";
@@ -663,6 +839,12 @@ function eventText(e: {
       return "liberou o desconto acima do limite do vendedor";
     case "devolucao":
       return "registrou uma devolução";
+    case "responsavel": {
+      const stage = e.to_status ? ` em ${STATUS_LABELS[e.to_status]}` : "";
+      if (!e.subject_id) return `deixou a etapa sem responsável${stage}`;
+      if (e.subject_id === e.actor_id) return `assumiu a etapa${stage}`;
+      return `designou ${subjectName ?? "alguém"} como responsável${stage}`;
+    }
     default:
       return e.type;
   }

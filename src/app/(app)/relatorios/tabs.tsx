@@ -4,6 +4,7 @@ import { cn } from "cn";
 const TABS = [
   { href: "/relatorios/vendas", label: "Vendas" },
   { href: "/relatorios/sla", label: "Desempenho (SLA)" },
+  { href: "/relatorios/os", label: "Ordens de serviço" },
 ] as const;
 
 /** Abas entre os relatórios. */

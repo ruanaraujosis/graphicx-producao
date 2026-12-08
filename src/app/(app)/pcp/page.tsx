@@ -45,7 +45,7 @@ async function Quadro() {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, sla_due_at, sla_paused_seconds, sla_paused_since, needs_art, status_changed_at, order_items(description, quantity)",
+      "id, number, status, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, created_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, needs_art, status_changed_at, order_items(description, quantity)",
     )
     .eq("organization_id", membership.organizationId)
     .eq("kind", "producao")
@@ -54,6 +54,14 @@ async function Quadro() {
     .order("due_date", { ascending: true, nullsFirst: false })
     .order("number")
     .limit(500);
+
+  const { data: members } = await supabase
+    .from("organization_members")
+    .select("user_id, profiles(full_name)")
+    .eq("organization_id", membership.organizationId);
+  const names = new Map(
+    (members ?? []).map((m) => [m.user_id, m.profiles?.full_name?.split(" ")[0] ?? "Alguém"]),
+  );
 
   const orders: BoardOrder[] = (data ?? []).map((o) => ({
     id: o.id,
@@ -64,6 +72,7 @@ async function Quadro() {
     dueDate: o.due_date,
     needsArt: o.needs_art,
     sla: slaInputOf(o),
+    assignee: o.assignee_id ? (names.get(o.assignee_id) ?? "Alguém") : null,
     items: o.order_items.map((i) => `${i.quantity.toLocaleString("pt-BR")}× ${i.description}`),
   }));
 
