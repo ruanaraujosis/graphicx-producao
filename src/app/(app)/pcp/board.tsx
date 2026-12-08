@@ -40,7 +40,7 @@ export type BoardOrder = {
   dueDate: string | null;
   needsArt: boolean;
   sla: SlaInput;
-  /** Nome do responsável pela etapa atual. */
+  /** Nome do responsável pela OS. */
   assignee: string | null;
   items: string[];
 };
@@ -120,9 +120,7 @@ export function Board({
       return;
     }
     const before = orders;
-    setOrders((list) =>
-      list.map((o) => (o.id === order.id ? { ...o, status: to, assignee: null } : o)),
-    );
+    setOrders((list) => list.map((o) => (o.id === order.id ? { ...o, status: to } : o)));
     startMoving(async () => {
       const r = await changeOrderStatus(order.id, to);
       if (!r.ok) {

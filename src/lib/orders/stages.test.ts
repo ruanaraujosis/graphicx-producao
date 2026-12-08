@@ -24,7 +24,7 @@ describe("etapas da OS", () => {
     expect(stages.map((s) => [s.status, s.ms / 3_600_000, s.responsibleId])).toEqual([
       ["novo", 3, "u2"],
       ["em_impressao", 2, "u3"],
-      ["novo", 1, null],
+      ["novo", 1, "u3"],
     ]);
     expect(stages.at(-1)?.end).toBeNull();
   });

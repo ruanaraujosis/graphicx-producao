@@ -666,8 +666,8 @@ async function Pedido({ params }: { params: Params }) {
         <div className="flex flex-col gap-4">
           {order.kind === "producao" && !["enviado", "entregue", "cancelado"].includes(status) && (
             <Card
-              title="Responsável pela etapa"
-              description={`Quem cuida da OS em ${STATUS_LABELS[status]}. Ao mudar de etapa, fica em aberto até alguém assumir.`}
+              title="Responsável"
+              description="Quem cuida da OS. Continua o mesmo quando a OS muda de etapa."
             >
               {can(perms, [
                 "pedidos.gerenciar",

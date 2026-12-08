@@ -215,7 +215,7 @@ export async function prepareOrderAttachment(input: {
   };
 }
 
-/** Designa (ou tira) o responsável pela etapa atual da OS. */
+/** Designa (ou tira) o responsável pela OS. */
 export async function setOrderAssignee(
   orderId: string,
   userId: string | null,
