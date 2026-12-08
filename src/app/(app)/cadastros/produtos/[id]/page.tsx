@@ -1,4 +1,5 @@
 import { ClipboardList, Pencil, Plus, Send, Tags } from "lucide-react";
+import { FilesPanel } from "@/components/files/files-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -474,6 +475,12 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
           <p className="text-sm whitespace-pre-line text-muted-foreground">{product.description}</p>
         )}
       </Section>
+
+      <FilesPanel
+        organizationId={org}
+        permissions={membership.permissions}
+        links={{ productId: product.id }}
+      />
 
       {materials.length === 0 && canManage && (
         <p className="text-sm text-muted-foreground">

@@ -1372,6 +1372,84 @@ export type Database = {
         };
         Relationships: [];
       };
+      file_folders: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      file_assets: {
+        Row: {
+          id: string;
+          organization_id: string;
+          folder_id: string | null;
+          name: string;
+          storage_path: string;
+          mime_type: string | null;
+          size_bytes: number;
+          tags: string[];
+          customer_id: string | null;
+          order_id: string | null;
+          product_id: string | null;
+          uploaded_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          folder_id?: string | null;
+          name: string;
+          storage_path: string;
+          mime_type?: string | null;
+          size_bytes: number;
+          tags?: string[];
+          customer_id?: string | null;
+          order_id?: string | null;
+          product_id?: string | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          folder_id?: string | null;
+          name?: string;
+          storage_path?: string;
+          mime_type?: string | null;
+          size_bytes?: number;
+          tags?: string[];
+          customer_id?: string | null;
+          order_id?: string | null;
+          product_id?: string | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       sla_holidays: {
         Row: {
           id: string;
@@ -3118,6 +3196,14 @@ export type Database = {
       set_order_assignee: {
         Args: { p_order: string; p_user: string | null };
         Returns: undefined;
+      };
+      file_storage_usage: {
+        Args: { p_org: string };
+        Returns: { total_bytes: number; file_count: number }[];
+      };
+      platform_file_usage: {
+        Args: never;
+        Returns: { organization_id: string; total_bytes: number; file_count: number }[];
       };
       order_audit: {
         Args: { p_order: string };

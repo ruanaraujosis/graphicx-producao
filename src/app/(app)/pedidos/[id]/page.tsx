@@ -8,6 +8,7 @@ import {
   Printer,
   Tag,
 } from "lucide-react";
+import { FilesPanel } from "@/components/files/files-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -664,6 +665,11 @@ async function Pedido({ params }: { params: Params }) {
         </div>
 
         <div className="flex flex-col gap-4">
+          <FilesPanel
+            organizationId={membership.organizationId}
+            permissions={perms}
+            links={{ orderId: order.id }}
+          />
           {order.kind === "producao" && !["enviado", "entregue", "cancelado"].includes(status) && (
             <Card
               title="Responsável"

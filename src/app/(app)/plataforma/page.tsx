@@ -1,4 +1,5 @@
 import { Building2, CircleOff, DatabaseBackup, UsersRound } from "lucide-react";
+import { formatBytes } from "@/lib/files/rules";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/kit/page-header";
@@ -60,7 +61,7 @@ function formatCnpj(digits: string) {
 async function Organizations() {
   await requirePlatformAdmin();
   const supabase = await createClient();
-  const [{ data: orgs }, { count: people }] = await Promise.all([
+  const [{ data: orgs }, { count: people }, { data: usage }] = await Promise.all([
     supabase
       .from("organizations")
       .select(
@@ -69,11 +70,15 @@ async function Organizations() {
       .order("active", { ascending: false })
       .order("name"),
     supabase.from("profiles").select("id", { count: "exact", head: true }),
+    supabase.rpc("platform_file_usage"),
   ]);
+  // Só o total por gráfica: o SuperAdmin não vê os arquivos.
+  const usageByOrg = new Map((usage ?? []).map((u) => [u.organization_id, u.total_bytes]));
 
   const list = (orgs ?? []).map((org) => ({
     ...org,
     members: org.organization_members[0]?.count ?? 0,
+    fileBytes: usageByOrg.get(org.id) ?? 0,
   }));
   const activeCount = list.filter((org) => org.active).length;
 
@@ -118,7 +123,7 @@ async function Organizations() {
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {org.members} {org.members === 1 ? "pessoa" : "pessoas"} · desde{" "}
-                  {formatDate(org.created_at)}
+                  {formatDate(org.created_at)} · {formatBytes(org.fileBytes)} em arquivos
                 </p>
               </div>
               <EditOrganizationDialog organization={org} />
