@@ -533,7 +533,7 @@ export function CommentForm({ orderId }: { orderId: string }) {
   );
 }
 
-/** Responsável pela etapa atual: designar alguém da equipe ou assumir. */
+/** Responsável pela OS: designar alguém da equipe ou assumir. */
 export function AssigneePicker({
   orderId,
   assigneeId,
@@ -585,7 +585,7 @@ export function AssigneePicker({
           onClick={() => set(currentUserId)}
         >
           {pending ? <Loader2 className="animate-spin" /> : <UserCheck />}
-          Assumir esta etapa
+          Assumir a OS
         </Button>
       )}
     </div>

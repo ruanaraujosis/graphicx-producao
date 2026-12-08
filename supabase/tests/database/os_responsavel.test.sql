@@ -45,7 +45,7 @@ reset role;
 update public.orders set status = 'em_impressao' where id = '30000000-0000-0000-0000-0000000000b7';
 set local role authenticated;
 select is((select assignee_id from public.orders where id = '30000000-0000-0000-0000-0000000000b7'),
-  null, 'etapa nova começa sem responsável');
+  '00000000-0000-0000-0000-0000000000b7'::uuid, 'o responsável continua ao mudar de etapa');
 
 select throws_ok(
   $$ insert into public.order_events (organization_id, order_id, type, message, actor_id, attachment_path)

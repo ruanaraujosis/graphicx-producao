@@ -15,7 +15,7 @@ export type Stage = {
   /** Nulo = etapa atual. */
   end: string | null;
   ms: number;
-  /** Último responsável designado durante a etapa. */
+  /** Responsável durante a etapa (o último designado; passa de uma etapa para a outra). */
   responsibleId: string | null;
   /** Quem levou a OS para a etapa. */
   movedById: string | null;
@@ -35,7 +35,7 @@ export function orderStages(events: TimelineEvent[], now: Date): Stage[] {
         start: e.created_at,
         end: null,
         ms: 0,
-        responsibleId: null,
+        responsibleId: current?.responsibleId ?? null,
         movedById: e.actor_id,
       });
     } else if (e.type === "responsavel" && current && !current.end) {
