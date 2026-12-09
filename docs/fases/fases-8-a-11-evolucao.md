@@ -256,6 +256,8 @@ O que fazer:
 
 ### 10.4 Recomendação de roadmap (documento, não código)
 
+Entregue em `docs/fases/roadmap-vendas-e-relacionamento.md` (2026-12-09).
+
 Escrever em `docs/fases/` uma proposta priorizada, com esforço e dependências, para: PDV (caixa e
 leitor de código, partindo da venda rápida), CRM (histórico do cliente, follow-up), propostas e
 orçamentos (o status `orcamento` já existe), comissões e ranking (já entregues na v1.1.0: evoluir),
