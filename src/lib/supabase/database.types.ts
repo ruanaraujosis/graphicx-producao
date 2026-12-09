@@ -1372,6 +1372,169 @@ export type Database = {
         };
         Relationships: [];
       };
+      api_keys: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: string;
+          scopes: string[];
+          last_used_at: string | null;
+          revoked_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: string;
+          scopes: string[];
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          prefix?: string;
+          key_hash?: string;
+          scopes?: string[];
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      api_idempotency: {
+        Row: {
+          organization_id: string;
+          key: string;
+          order_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          key: string;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          key?: string;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_endpoints: {
+        Row: {
+          id: string;
+          organization_id: string;
+          url: string;
+          events: string[];
+          description: string | null;
+          active: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          url: string;
+          events: string[];
+          description?: string | null;
+          active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          url?: string;
+          events?: string[];
+          description?: string | null;
+          active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_secrets: {
+        Row: {
+          endpoint_id: string;
+          organization_id: string;
+          secret: string;
+          created_at: string;
+        };
+        Insert: {
+          endpoint_id: string;
+          organization_id: string;
+          secret: string;
+          created_at?: string;
+        };
+        Update: {
+          endpoint_id?: string;
+          organization_id?: string;
+          secret?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_deliveries: {
+        Row: {
+          id: number;
+          organization_id: string;
+          endpoint_id: string;
+          event_id: string;
+          event: string;
+          payload: Json;
+          status: string;
+          attempts: number;
+          run_after: string;
+          response_status: number | null;
+          last_error: string | null;
+          created_at: string;
+          delivered_at: string | null;
+        };
+        Insert: {
+          organization_id: string;
+          endpoint_id: string;
+          event_id?: string;
+          event: string;
+          payload: Json;
+          status?: string;
+          attempts?: number;
+          run_after?: string;
+          response_status?: number | null;
+          last_error?: string | null;
+          created_at?: string;
+          delivered_at?: string | null;
+        };
+        Update: {
+          organization_id?: string;
+          endpoint_id?: string;
+          event_id?: string;
+          event?: string;
+          payload?: Json;
+          status?: string;
+          attempts?: number;
+          run_after?: string;
+          response_status?: number | null;
+          last_error?: string | null;
+          created_at?: string;
+          delivered_at?: string | null;
+        };
+        Relationships: [];
+      };
       file_folders: {
         Row: {
           id: string;
@@ -3195,6 +3358,31 @@ export type Database = {
       };
       set_order_assignee: {
         Args: { p_order: string; p_user: string | null };
+        Returns: undefined;
+      };
+      api_create_order: {
+        Args: { p_org: string; p_fields: Json; p_items: Json; p_idempotency_key?: string };
+        Returns: string;
+      };
+      webhook_claim: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: number;
+          endpoint_id: string;
+          url: string;
+          secret: string;
+          event: string;
+          event_id: string;
+          payload: Json;
+          attempts: number;
+        }[];
+      };
+      webhook_finish: {
+        Args: { p_id: number; p_ok: boolean; p_status?: number; p_error?: string };
+        Returns: undefined;
+      };
+      webhook_retry: {
+        Args: { p_id: number };
         Returns: undefined;
       };
       file_storage_usage: {

@@ -94,6 +94,12 @@ export const PERMISSION_MODULES = [
     actions: ["ver", "gerenciar"],
   },
   {
+    key: "integracoes",
+    label: "Integrações (API)",
+    description: "Chaves da API e webhooks para sites e sistemas externos.",
+    actions: ["gerenciar"],
+  },
+  {
     key: "equipe",
     label: "Equipe e perfis",
     description: "Pessoas, perfis de acesso e senhas.",
@@ -125,6 +131,7 @@ export const SENSITIVE_PERMISSIONS: readonly Permission[] = [
   "equipe.gerenciar",
   "configuracoes.gerenciar",
   "financeiro.gerenciar",
+  "integracoes.gerenciar",
 ];
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
