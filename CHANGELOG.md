@@ -4,6 +4,8 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+## [1.7.0] - 2026-12-09
+
 ### Adicionado
 
 - **Pedido de venda (Fase 9.1):** a venda rápida virou **Nova venda** (`/vendas/nova`; o endereço antigo redireciona). O preço vem sempre do cadastro e os totais são recalculados no banco. A venda guarda o **vendedor** (pode ser outra pessoa da equipe; o ranking do Início passa a usar ele), o marcador **1ª compra** e a observação padrão.
