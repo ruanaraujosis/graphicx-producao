@@ -75,10 +75,14 @@ insert into public.webhook_secrets (endpoint_id, organization_id, secret)
 values ('50000000-0000-0000-0000-0000000000d1', '10000000-0000-0000-0000-0000000000d1',
         'whsec_' || repeat('a', 40));
 
+-- A função roda num comando à parte: um select não enxerga o que a própria função grava.
+create temp table pedido_api on commit drop as
+select public.api_create_order(
+  '10000000-0000-0000-0000-0000000000d1', '{"cliente_nome":"Cliente API"}',
+  '[{"sku":"CV-100","quantidade":2,"unit_price":1}]', 'pedido-1') as id;
+
 select is(
-  (select total from public.orders where id = public.api_create_order(
-     '10000000-0000-0000-0000-0000000000d1', '{"cliente_nome":"Cliente API"}',
-     '[{"sku":"CV-100","quantidade":2,"unit_price":1}]', 'pedido-1')),
+  (select total from public.orders where id = (select id from pedido_api)),
   90.00::numeric, 'pedido pela API usa o preço do cadastro');
 
 set constraints all immediate;
