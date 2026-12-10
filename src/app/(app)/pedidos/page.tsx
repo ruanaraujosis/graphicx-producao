@@ -16,7 +16,9 @@ import { can } from "@/lib/auth/permissions";
 import { SALES_CHANNELS, type SalesChannel } from "@/lib/catalog/pricing";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ilikeTerm, parseListParams } from "@/lib/list-params";
-import { todayIso } from "@/lib/orders/deadline";
+import { addDays, todayIso } from "@/lib/orders/deadline";
+import { quoteValidity } from "@/lib/orders/quote";
+import { Pill } from "@/components/kit/data-list";
 import { hasSla, slaInputOf } from "@/lib/orders/sla";
 import { loadSlaConfig } from "@/lib/orders/sla-config";
 import { SlaConfigProvider } from "@/components/kit/sla-badge";
@@ -49,6 +51,18 @@ const VIEWS = {
 } as const;
 type View = keyof typeof VIEWS;
 
+/** Filtro de validade dentro da aba Orçamentos. */
+const VALIDITY = {
+  vence: "Vencem em até 3 dias",
+  vencidos: "Vencidos",
+} as const;
+type Validity = keyof typeof VALIDITY;
+
+function QuoteValidityPill({ validUntil, today }: { validUntil: string | null; today: string }) {
+  const v = quoteValidity(validUntil, today);
+  return v ? <Pill tone={v.tone}>{v.label}</Pill> : null;
+}
+
 type Params = PageProps<"/pedidos">["searchParams"];
 
 export default function PedidosPage({ searchParams }: PageProps<"/pedidos">) {
@@ -69,6 +83,10 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
     typeof raw.canal === "string" && (SALES_CHANNELS as readonly string[]).includes(raw.canal)
       ? (raw.canal as SalesChannel)
       : undefined;
+  const validity =
+    view === "orcamentos" && typeof raw.validade === "string" && raw.validade in VALIDITY
+      ? (raw.validade as Validity)
+      : undefined;
   const org = membership.organizationId;
   const today = todayIso();
   const supabase = await createClient();
@@ -76,13 +94,16 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
   let query = supabase
     .from("orders")
     .select(
-      "id, number, status, kind, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, total, needs_art, created_at, order_items(count)",
+      "id, number, status, kind, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, total, needs_art, created_at, quote_valid_until, order_items(count)",
       { count: "exact" },
     )
     .eq("organization_id", org);
   const statuses = VIEWS[view].statuses;
   if (statuses) query = query.in("status", statuses);
   if (view === "atrasados") query = query.lt("due_date", today);
+  if (validity === "vencidos") query = query.lt("quote_valid_until", today);
+  if (validity === "vence")
+    query = query.gte("quote_valid_until", today).lte("quote_valid_until", addDays(today, 3));
   if (channel) query = query.eq("channel", channel);
   if (q) {
     const n = Number(q.replace(/\D/g, ""));
@@ -94,7 +115,9 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
   query =
     view === "abertos" || view === "atrasados"
       ? query.order("due_date", { ascending: true, nullsFirst: false }).order("number")
-      : query.order("created_at", { ascending: false });
+      : validity
+        ? query.order("quote_valid_until", { ascending: true }).order("number")
+        : query.order("created_at", { ascending: false });
 
   const [{ data, count }, openRes, lateRes, todayRes, approvalRes] = await Promise.all([
     query.range(from, to),
@@ -129,6 +152,7 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
     const next = {
       ver: view === "abertos" ? undefined : view,
       canal: channel,
+      validade: validity,
       q: q || undefined,
       ...patch,
     };
@@ -195,7 +219,11 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
             {(Object.keys(VIEWS) as View[]).map((v) => (
               <li key={v}>
                 <Link
-                  href={href({ ver: v === "abertos" ? undefined : v, pagina: undefined })}
+                  href={href({
+                    ver: v === "abertos" ? undefined : v,
+                    validade: undefined,
+                    pagina: undefined,
+                  })}
                   aria-current={view === v ? "page" : undefined}
                   className={cn(
                     "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9",
@@ -210,6 +238,27 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
             ))}
           </ul>
         </nav>
+
+        {view === "orcamentos" && (
+          <ul className="flex flex-wrap gap-1.5" aria-label="Filtrar orçamentos pela validade">
+            {(Object.keys(VALIDITY) as Validity[]).map((k) => (
+              <li key={k}>
+                <Link
+                  href={href({ validade: validity === k ? undefined : k })}
+                  aria-current={validity === k ? "true" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium md:min-h-8",
+                    validity === k
+                      ? "bg-foreground text-background"
+                      : "bg-muted text-muted-foreground hover:bg-muted/70",
+                  )}
+                >
+                  {VALIDITY[k]}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <ListSearch placeholder="Buscar por número ou cliente" />
@@ -267,6 +316,9 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
               <>
                 <StatusPill status={r.status} />
                 <DueBadge due={r.due_date} status={r.status} today={today} />
+                {r.status === "orcamento" && (
+                  <QuoteValidityPill validUntil={r.quote_valid_until} today={today} />
+                )}
                 {hasSla(r.kind, r.status) && <SlaBadge order={slaInputOf(r)} />}
                 <ChannelBadge channel={r.channel} />
               </>
@@ -291,9 +343,15 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
             { header: "Canal", cell: (r) => <ChannelBadge channel={r.channel} /> },
             { header: "Status", cell: (r) => <StatusPill status={r.status} /> },
             {
-              header: "Postagem",
+              header: view === "orcamentos" ? "Postagem / validade" : "Postagem",
               cell: (r) =>
-                r.due_date ? <DueBadge due={r.due_date} status={r.status} today={today} /> : "—",
+                r.status === "orcamento" && r.quote_valid_until ? (
+                  <QuoteValidityPill validUntil={r.quote_valid_until} today={today} />
+                ) : r.due_date ? (
+                  <DueBadge due={r.due_date} status={r.status} today={today} />
+                ) : (
+                  "—"
+                ),
             },
             {
               header: "SLA",
@@ -308,7 +366,11 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
           page={page}
           total={count ?? 0}
           q={q}
-          params={{ ver: view === "abertos" ? undefined : view, canal: channel }}
+          params={{
+            ver: view === "abertos" ? undefined : view,
+            canal: channel,
+            validade: validity,
+          }}
         />
       </div>
     </SlaConfigProvider>

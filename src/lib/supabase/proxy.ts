@@ -13,6 +13,8 @@ const PUBLIC_PATHS = [
   "/termos",
   // Link do cliente para enviar arte e aprovar a prova (token no caminho).
   "/a",
+  // Link da proposta do orçamento para o cliente aceitar ou pedir ajuste (token no caminho).
+  "/p",
   // Painel da TV (token de dispositivo no caminho, só leitura) e a tela de conectar com código.
   "/tv",
   "/api/tv/pareamento",

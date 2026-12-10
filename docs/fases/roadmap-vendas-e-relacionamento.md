@@ -37,6 +37,8 @@ pode subir para a posição 2 sem mudar as dependências.
 
 ## 1. Propostas e orçamentos
 
+> **Entregue em 2026-12-10** (branch `feat/orcamentos`): validade e condições, versões da proposta, link público com aceite ou pedido de ajuste, proposta impressa e filtros de validade. Decisões: validade padrão de 15 dias; a gráfica escolhe mostrar o preço de cada item ou só o total; o aceite leva o orçamento para Novo (ou Aguardando arte) na hora.
+
 **Já existe:** pedido com status `orcamento` (botão "Aprovar orçamento"), conversão de orçamentos
 no relatório de vendas (10.2), documento imprimível do pedido de venda (9.3) e o padrão de link
 público com token do aprovador de artes (`src/app/a/[token]/`).
