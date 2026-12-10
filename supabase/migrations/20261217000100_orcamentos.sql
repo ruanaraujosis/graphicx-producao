@@ -517,6 +517,9 @@ alter table public.quote_versions enable row level security;
 alter table public.quote_links enable row level security;
 alter table public.quote_responses enable row level security;
 
+-- Visitante (anon) não toca nas tabelas; o link do cliente passa pelo servidor.
+revoke all on public.quote_versions, public.quote_links, public.quote_responses from anon;
+
 create policy "Ler versões da proposta" on public.quote_versions for select to authenticated
   using ((select private.has_permission(organization_id, 'pedidos.ver')));
 create policy "Ler links da proposta" on public.quote_links for select to authenticated
