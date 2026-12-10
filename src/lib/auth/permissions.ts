@@ -4,7 +4,7 @@
  * "gerenciar" sempre inclui "ver".
  */
 
-export type PermissionAction = "ver" | "gerenciar";
+export type PermissionAction = "ver" | "gerenciar" | "alterar_preco" | "autorizar" | "cancelar";
 
 export type PermissionModule = {
   key: string;
@@ -18,7 +18,13 @@ export const PERMISSION_MODULES = [
     key: "pedidos",
     label: "Pedidos",
     description: "Pedidos de todos os canais e orçamentos.",
-    actions: ["ver", "gerenciar"],
+    actions: ["ver", "gerenciar", "alterar_preco", "cancelar"],
+  },
+  {
+    key: "vendas",
+    label: "Vendas",
+    description: "Pedido de venda no balcão e desconto até o limite do vendedor.",
+    actions: ["ver", "gerenciar", "autorizar"],
   },
   {
     key: "artes",
@@ -82,6 +88,18 @@ export const PERMISSION_MODULES = [
     actions: ["ver"],
   },
   {
+    key: "arquivos",
+    label: "Arquivos",
+    description: "Arquivos da gráfica: logos, modelos e artes, com pastas e etiquetas.",
+    actions: ["ver", "gerenciar"],
+  },
+  {
+    key: "integracoes",
+    label: "Integrações (API)",
+    description: "Chaves da API e webhooks para sites e sistemas externos.",
+    actions: ["gerenciar"],
+  },
+  {
     key: "equipe",
     label: "Equipe e perfis",
     description: "Pessoas, perfis de acesso e senhas.",
@@ -113,12 +131,23 @@ export const SENSITIVE_PERMISSIONS: readonly Permission[] = [
   "equipe.gerenciar",
   "configuracoes.gerenciar",
   "financeiro.gerenciar",
+  "integracoes.gerenciar",
 ];
 
 export const ACTION_LABELS: Record<PermissionAction, string> = {
   ver: "Ver",
   gerenciar: "Gerenciar",
+  alterar_preco: "Alterar preço de produto com ficha técnica",
+  autorizar: "Liberar desconto acima do limite do vendedor",
+  cancelar: "Cancelar e devolver vendas concluídas",
 };
+
+/** Ações além de Ver/Gerenciar: aparecem como opções próprias no perfil. */
+export const EXTRA_ACTIONS: readonly PermissionAction[] = [
+  "alterar_preco",
+  "autorizar",
+  "cancelar",
+];
 
 export function isPermission(value: unknown): value is Permission {
   return typeof value === "string" && (ALL_PERMISSIONS as readonly string[]).includes(value);

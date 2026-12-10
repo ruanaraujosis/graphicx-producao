@@ -21,6 +21,8 @@ const PUBLIC_PATHS = [
   "/api/marketplaces/worker",
   // Rotina diária de backup por gráfica (Vercel Cron, com segredo).
   "/api/plataforma/backups",
+  // API v1 das gráficas (chave de API conferida em cada rota).
+  "/api/v1",
   "/manifest.webmanifest",
   "/icon",
   "/apple-icon",

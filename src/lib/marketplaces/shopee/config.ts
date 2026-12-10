@@ -15,7 +15,8 @@ export type ShopeeConfig = {
 };
 
 const HOSTS = {
-  producao: "https://partner.shopeemobile.com",
+  // Lojas do Brasil: endereço da Shopee Brasil (o global também responde, mas a doc indica este).
+  producao: "https://openplatform.shopee.com.br",
   sandbox: "https://openplatform.sandbox.test-stable.shopee.sg",
 } as const;
 

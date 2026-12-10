@@ -8,6 +8,7 @@ import { DataList, Pagination } from "@/components/kit/data-list";
 import { ListSearch } from "@/components/kit/list-search";
 import { DueBadge, StatusPill } from "@/components/kit/order-badges";
 import { PageHeader } from "@/components/kit/page-header";
+import { SlaBadge } from "@/components/kit/sla-badge";
 import { StatCard } from "@/components/kit/stat-card";
 import { Button } from "@/components/ui/button";
 import { requireOrg } from "@/lib/auth/dal";
@@ -16,6 +17,9 @@ import { SALES_CHANNELS, type SalesChannel } from "@/lib/catalog/pricing";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { ilikeTerm, parseListParams } from "@/lib/list-params";
 import { todayIso } from "@/lib/orders/deadline";
+import { hasSla, slaInputOf } from "@/lib/orders/sla";
+import { loadSlaConfig } from "@/lib/orders/sla-config";
+import { SlaConfigProvider } from "@/components/kit/sla-badge";
 import { orderNumber, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 
@@ -72,7 +76,7 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
   let query = supabase
     .from("orders")
     .select(
-      "id, number, status, channel, customer_name, due_date, total, needs_art, created_at, order_items(count)",
+      "id, number, status, kind, channel, customer_name, due_date, ship_by_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, total, needs_art, created_at, order_items(count)",
       { count: "exact" },
     )
     .eq("organization_id", org);
@@ -132,168 +136,181 @@ async function Pedidos({ searchParams }: { searchParams: Params }) {
     return p.size ? `/pedidos?${p}` : "/pedidos";
   };
 
+  const slaConfig = await loadSlaConfig(supabase, org);
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Pedidos"
-        description="Todos os canais numa lista só, com a data limite de postagem."
-        actions={
-          canManage ? (
-            <>
-              <Button asChild variant="outline">
-                <Link href="/pedidos/venda-rapida">
-                  <ShoppingCart />
-                  Venda rápida
-                </Link>
-              </Button>
-              <Button asChild>
-                <Link href="/pedidos/novo">
-                  <Plus />
-                  Novo pedido
-                </Link>
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
+    <SlaConfigProvider config={slaConfig}>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title="Pedidos"
+          description="Todos os canais numa lista só, com a data limite de postagem."
+          actions={
+            canManage ? (
+              <>
+                <Button asChild variant="outline">
+                  <Link href="/vendas/nova">
+                    <ShoppingCart />
+                    Nova venda
+                  </Link>
+                </Button>
+                <Button asChild>
+                  <Link href="/pedidos/novo">
+                    <Plus />
+                    Novo pedido
+                  </Link>
+                </Button>
+              </>
+            ) : undefined
+          }
+        />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          icon={ClipboardList}
-          tone="primary"
-          value={openRes.count ?? 0}
-          label="Em andamento"
-        />
-        <StatCard
-          icon={AlarmClock}
-          tone={lateRes.count ? "danger" : "success"}
-          value={lateRes.count ?? 0}
-          label="Atrasados"
-        />
-        <StatCard icon={Hourglass} tone="warning" value={todayRes.count ?? 0} label="Postam hoje" />
-        <StatCard
-          icon={Palette}
-          tone="info"
-          value={approvalRes.count ?? 0}
-          label="Aguardando aprovação"
-        />
-      </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            icon={ClipboardList}
+            tone="primary"
+            value={openRes.count ?? 0}
+            label="Em andamento"
+          />
+          <StatCard
+            icon={AlarmClock}
+            tone={lateRes.count ? "danger" : "success"}
+            value={lateRes.count ?? 0}
+            label="Atrasados"
+          />
+          <StatCard
+            icon={Hourglass}
+            tone="warning"
+            value={todayRes.count ?? 0}
+            label="Postam hoje"
+          />
+          <StatCard
+            icon={Palette}
+            tone="info"
+            value={approvalRes.count ?? 0}
+            label="Aguardando aprovação"
+          />
+        </div>
 
-      <nav aria-label="Filtrar pedidos" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <ul className="flex w-max gap-2">
-          {(Object.keys(VIEWS) as View[]).map((v) => (
-            <li key={v}>
+        <nav aria-label="Filtrar pedidos" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <ul className="flex w-max gap-2">
+            {(Object.keys(VIEWS) as View[]).map((v) => (
+              <li key={v}>
+                <Link
+                  href={href({ ver: v === "abertos" ? undefined : v, pagina: undefined })}
+                  aria-current={view === v ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9",
+                    view === v
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "bg-card hover:bg-muted",
+                  )}
+                >
+                  {VIEWS[v].label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <ListSearch placeholder="Buscar por número ou cliente" />
+          <ul className="flex flex-wrap gap-1.5" aria-label="Filtrar por canal">
+            <li>
               <Link
-                href={href({ ver: v === "abertos" ? undefined : v, pagina: undefined })}
-                aria-current={view === v ? "page" : undefined}
+                href={href({ canal: undefined })}
+                aria-current={!channel ? "true" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center rounded-xl border px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-9",
-                  view === v
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "bg-card hover:bg-muted",
+                  "inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium md:min-h-8",
+                  !channel
+                    ? "bg-foreground text-background"
+                    : "bg-muted text-muted-foreground hover:bg-muted/70",
                 )}
               >
-                {VIEWS[v].label}
+                Todos os canais
               </Link>
             </li>
-          ))}
-        </ul>
-      </nav>
+            {SALES_CHANNELS.map((c) => (
+              <li key={c}>
+                <Link
+                  href={href({ canal: channel === c ? undefined : c })}
+                  aria-current={channel === c ? "true" : undefined}
+                  className={cn(
+                    "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium md:min-h-8",
+                    CHANNELS[c].className,
+                    channel === c && "ring-2 ring-current",
+                  )}
+                >
+                  <span aria-hidden className={cn("size-1.5 rounded-full", CHANNELS[c].dot)} />
+                  {CHANNELS[c].label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <ListSearch placeholder="Buscar por número ou cliente" />
-        <ul className="flex flex-wrap gap-1.5" aria-label="Filtrar por canal">
-          <li>
-            <Link
-              href={href({ canal: undefined })}
-              aria-current={!channel ? "true" : undefined}
-              className={cn(
-                "inline-flex min-h-11 items-center rounded-full px-3 text-xs font-medium md:min-h-8",
-                !channel
-                  ? "bg-foreground text-background"
-                  : "bg-muted text-muted-foreground hover:bg-muted/70",
-              )}
-            >
-              Todos os canais
-            </Link>
-          </li>
-          {SALES_CHANNELS.map((c) => (
-            <li key={c}>
-              <Link
-                href={href({ canal: channel === c ? undefined : c })}
-                aria-current={channel === c ? "true" : undefined}
-                className={cn(
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-medium md:min-h-8",
-                  CHANNELS[c].className,
-                  channel === c && "ring-2 ring-current",
-                )}
-              >
-                <span aria-hidden className={cn("size-1.5 rounded-full", CHANNELS[c].dot)} />
-                {CHANNELS[c].label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <DataList
-        rows={rows}
-        rowKey={(r) => r.id}
-        empty={
-          q
-            ? `Nenhum pedido encontrado para "${q}".`
-            : "Nenhum pedido aqui. Use “Novo pedido” para começar."
-        }
-        card={{
-          title: (r) => (
-            <Link href={`/pedidos/${r.id}`} className="hover:text-primary hover:underline">
-              {orderNumber(r.number)} · {r.customer_name}
-            </Link>
-          ),
-          subtitle: (r) =>
-            `${r.order_items[0]?.count ?? 0} item(ns) · ${formatCurrency(r.total)} · ${formatDate(r.created_at)}`,
-          extra: (r) => (
-            <>
-              <StatusPill status={r.status} />
-              <DueBadge due={r.due_date} status={r.status} today={today} />
-              <ChannelBadge channel={r.channel} />
-            </>
-          ),
-        }}
-        columns={[
-          {
-            header: "Pedido",
-            cell: (r) => (
-              <Link
-                href={`/pedidos/${r.id}`}
-                className="font-semibold text-primary hover:underline"
-              >
-                {orderNumber(r.number)}
+        <DataList
+          rows={rows}
+          rowKey={(r) => r.id}
+          empty={
+            q
+              ? `Nenhum pedido encontrado para "${q}".`
+              : "Nenhum pedido aqui. Use “Novo pedido” para começar."
+          }
+          card={{
+            title: (r) => (
+              <Link href={`/pedidos/${r.id}`} className="hover:text-primary hover:underline">
+                {orderNumber(r.number)} · {r.customer_name}
               </Link>
             ),
-          },
-          {
-            header: "Cliente",
-            cell: (r) => <span className="font-medium">{r.customer_name}</span>,
-          },
-          { header: "Canal", cell: (r) => <ChannelBadge channel={r.channel} /> },
-          { header: "Status", cell: (r) => <StatusPill status={r.status} /> },
-          {
-            header: "Postagem",
-            cell: (r) =>
-              r.due_date ? <DueBadge due={r.due_date} status={r.status} today={today} /> : "—",
-          },
-          { header: "Itens", cell: (r) => r.order_items[0]?.count ?? 0 },
-          { header: "Total", cell: (r) => formatCurrency(r.total) },
-        ]}
-      />
-      <Pagination
-        basePath="/pedidos"
-        page={page}
-        total={count ?? 0}
-        q={q}
-        params={{ ver: view === "abertos" ? undefined : view, canal: channel }}
-      />
-    </div>
+            subtitle: (r) =>
+              `${r.order_items[0]?.count ?? 0} item(ns) · ${formatCurrency(r.total)} · ${formatDate(r.created_at)}`,
+            extra: (r) => (
+              <>
+                <StatusPill status={r.status} />
+                <DueBadge due={r.due_date} status={r.status} today={today} />
+                {hasSla(r.kind, r.status) && <SlaBadge order={slaInputOf(r)} />}
+                <ChannelBadge channel={r.channel} />
+              </>
+            ),
+          }}
+          columns={[
+            {
+              header: "Pedido",
+              cell: (r) => (
+                <Link
+                  href={`/pedidos/${r.id}`}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  {orderNumber(r.number)}
+                </Link>
+              ),
+            },
+            {
+              header: "Cliente",
+              cell: (r) => <span className="font-medium">{r.customer_name}</span>,
+            },
+            { header: "Canal", cell: (r) => <ChannelBadge channel={r.channel} /> },
+            { header: "Status", cell: (r) => <StatusPill status={r.status} /> },
+            {
+              header: "Postagem",
+              cell: (r) =>
+                r.due_date ? <DueBadge due={r.due_date} status={r.status} today={today} /> : "—",
+            },
+            {
+              header: "SLA",
+              cell: (r) => (hasSla(r.kind, r.status) ? <SlaBadge order={slaInputOf(r)} /> : "—"),
+            },
+            { header: "Itens", cell: (r) => r.order_items[0]?.count ?? 0 },
+            { header: "Total", cell: (r) => formatCurrency(r.total) },
+          ]}
+        />
+        <Pagination
+          basePath="/pedidos"
+          page={page}
+          total={count ?? 0}
+          q={q}
+          params={{ ver: view === "abertos" ? undefined : view, canal: channel }}
+        />
+      </div>
+    </SlaConfigProvider>
   );
 }

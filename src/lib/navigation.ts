@@ -1,9 +1,12 @@
 import {
   Boxes,
   Building2,
+  ChartColumn,
   Contact,
+  FolderOpen,
   House,
   Megaphone,
+  Receipt,
   Palette,
   Settings,
   ShoppingBag,
@@ -34,6 +37,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: ShoppingBag,
     scope: "org",
     permission: "pedidos.ver",
+  },
+  {
+    href: "/vendas",
+    label: "Vendas",
+    icon: Receipt,
+    scope: "org",
+    permission: "vendas.ver",
   },
   {
     href: "/artes",
@@ -71,6 +81,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permission: ["cadastros.ver", "pedidos.ver", "estoque.ver", "financeiro.ver"],
   },
   {
+    href: "/arquivos",
+    label: "Arquivos",
+    icon: FolderOpen,
+    scope: "org",
+    permission: "arquivos.ver",
+  },
+  {
     href: "/marketing",
     label: "Marketing",
     icon: Megaphone,
@@ -85,11 +102,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permission: ["financeiro.ver", "nfe.ver", "relatorios.ver"],
   },
   {
+    href: "/relatorios",
+    label: "Relatórios",
+    icon: ChartColumn,
+    scope: "org",
+    permission: "relatorios.ver",
+  },
+  {
     href: "/configuracoes",
     label: "Configurações",
     icon: Settings,
     scope: "org",
-    permission: ["equipe.ver", "configuracoes.ver"],
+    permission: ["equipe.ver", "configuracoes.ver", "integracoes.gerenciar"],
   },
   { href: "/plataforma", label: "Plataforma", icon: Building2, scope: "platform" },
 ];

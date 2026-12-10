@@ -1,4 +1,15 @@
-import { Building2, ChevronRight, PlugZap, ShieldCheck, Tag, Tv, Users } from "lucide-react";
+import {
+  Building2,
+  Code2,
+  ChevronRight,
+  PlugZap,
+  ShieldCheck,
+  ShoppingCart,
+  Tag,
+  Timer,
+  Tv,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageHeader } from "@/components/kit/page-header";
@@ -42,6 +53,22 @@ const SECTIONS: {
     permission: "equipe.ver",
   },
   {
+    href: "/configuracoes/vendas",
+    title: "Pedido de venda",
+    description: "Limites de desconto do vendedor e do gerente, avisos e impressão.",
+    icon: ShoppingCart,
+    tone: "teal",
+    permission: "configuracoes.ver",
+  },
+  {
+    href: "/configuracoes/sla",
+    title: "SLA da OS",
+    description: "Horas corridas ou comerciais, expediente, feriados e as cores do prazo.",
+    icon: Timer,
+    tone: "warning",
+    permission: "configuracoes.ver",
+  },
+  {
     href: "/configuracoes/etiquetas",
     title: "Modelos de etiqueta",
     description:
@@ -57,6 +84,14 @@ const SECTIONS: {
     icon: PlugZap,
     tone: "teal",
     permission: "configuracoes.ver",
+  },
+  {
+    href: "/configuracoes/api",
+    title: "API e webhooks",
+    description: "Chaves para o seu site ou sistema e avisos automáticos de pedidos e estoque.",
+    icon: Code2,
+    tone: "primary",
+    permission: "integracoes.gerenciar",
   },
   {
     href: "/configuracoes/tv",
@@ -80,7 +115,11 @@ export default function ConfiguracoesPage() {
 }
 
 async function SectionsGrid() {
-  const { membership } = await requireOrg(["equipe.ver", "configuracoes.ver"]);
+  const { membership } = await requireOrg([
+    "equipe.ver",
+    "configuracoes.ver",
+    "integracoes.gerenciar",
+  ]);
   const visible = SECTIONS.filter((section) => can(membership.permissions, section.permission));
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

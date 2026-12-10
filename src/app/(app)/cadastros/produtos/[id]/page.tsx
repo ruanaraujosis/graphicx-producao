@@ -1,4 +1,5 @@
 import { ClipboardList, Pencil, Plus, Send, Tags } from "lucide-react";
+import { FilesPanel } from "@/components/files/files-panel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -20,6 +21,7 @@ import { bomUnitCost } from "@/lib/stock/cost";
 import { UNIT_SHORT, formatQuantity, type Unit } from "@/lib/stock/units";
 import { createClient } from "@/lib/supabase/server";
 import { ProductFormDialog, type ProductRow } from "../product-form";
+import { ORIGIN_LABELS } from "@/lib/marketplaces/shopee/tax";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LABELS, FULFILLMENT_LABELS } from "../schema";
 import { ProductImages } from "./product-images";
 import {
@@ -80,7 +82,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
   const { data: product } = await supabase
     .from("products")
     .select(
-      "id, name, category_id, fulfillment, production_days, description, ncm, cest, cfop, active, product_categories(name)",
+      "id, name, category_id, fulfillment, production_days, description, ncm, cest, cfop, cfop_other_state, csosn, origin, measure_unit, active, product_categories(name)",
     )
     .eq("id", id)
     .eq("organization_id", org)
@@ -92,7 +94,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
       supabase
         .from("product_variants")
         .select(
-          "id, sku, name, attributes, base_price, min_stock, weight_g, length_cm, width_cm, height_cm, active, variant_channel_prices(channel, price), bom_items(material_id, quantity, waste_pct)",
+          "id, sku, name, attributes, base_price, min_stock, weight_g, length_cm, width_cm, height_cm, gtin, active, variant_channel_prices(channel, price), bom_items(material_id, quantity, waste_pct)",
         )
         .eq("product_id", id)
         .order("active", { ascending: false })
@@ -144,6 +146,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
     length_cm: v.length_cm,
     width_cm: v.width_cm,
     height_cm: v.height_cm,
+    gtin: v.gtin,
     active: v.active,
     overrides: Object.fromEntries(v.variant_channel_prices.map((p) => [p.channel, p.price])),
     bom: v.bom_items,
@@ -201,6 +204,10 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
     ncm: product.ncm,
     cest: product.cest,
     cfop: product.cfop,
+    cfop_other_state: product.cfop_other_state,
+    csosn: product.csosn,
+    origin: product.origin,
+    measure_unit: product.measure_unit,
     active: product.active,
   };
 
@@ -444,12 +451,19 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
         )}
       </Section>
 
-      <Section title="Dados fiscais" description="Usados na emissão de NF-e.">
+      <Section
+        title="Dados fiscais"
+        description="Usados na NF-e e enviados aos anúncios da Shopee."
+      >
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
           {[
             ["NCM", product.ncm],
             ["CEST", product.cest],
-            ["CFOP padrão", product.cfop],
+            ["CFOP no mesmo estado", product.cfop],
+            ["CFOP para outro estado", product.cfop_other_state],
+            ["CSOSN", product.csosn],
+            ["Origem", ORIGIN_LABELS[product.origin] ?? String(product.origin)],
+            ["Unidade", product.measure_unit],
           ].map(([label, value]) => (
             <div key={label}>
               <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -461,6 +475,12 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
           <p className="text-sm whitespace-pre-line text-muted-foreground">{product.description}</p>
         )}
       </Section>
+
+      <FilesPanel
+        organizationId={org}
+        permissions={membership.permissions}
+        links={{ productId: product.id }}
+      />
 
       {materials.length === 0 && canManage && (
         <p className="text-sm text-muted-foreground">

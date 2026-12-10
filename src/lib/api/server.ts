@@ -1,0 +1,75 @@
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { API_RATE_LIMIT, type ApiScope, bearerToken, hashApiKey, looksLikeApiKey } from "./rules";
+
+export type ApiContext = {
+  organizationId: string;
+  keyId: string;
+  db: ReturnType<typeof createAdminClient>;
+};
+
+/** Resposta de erro da API: { erro: { codigo, mensagem } }. */
+export function apiError(status: number, codigo: string, mensagem: string, headers?: HeadersInit) {
+  return Response.json({ erro: { codigo, mensagem } }, { status, headers });
+}
+
+/**
+ * Confere a chave (hash), o escopo e o limite de 60/min. Devolve o contexto ou a
+ * resposta de erro. Toda consulta seguinte filtra por organizationId.
+ */
+export async function authenticateApi(
+  request: Request,
+  scope: ApiScope,
+): Promise<ApiContext | Response> {
+  const token = bearerToken(request.headers.get("authorization"));
+  if (!token || !looksLikeApiKey(token)) {
+    return apiError(
+      401,
+      "nao_autorizado",
+      "Envie a chave no cabeçalho Authorization: Bearer <chave>.",
+    );
+  }
+  const db = createAdminClient();
+  const { data: key } = await db
+    .from("api_keys")
+    .select("id, organization_id, scopes, revoked_at, last_used_at")
+    .eq("key_hash", hashApiKey(token))
+    .maybeSingle();
+  if (!key || key.revoked_at) {
+    return apiError(401, "nao_autorizado", "Chave inválida ou revogada.");
+  }
+  if (!key.scopes.includes(scope)) {
+    return apiError(403, "sem_escopo", `Esta chave não tem o escopo ${scope}.`);
+  }
+  const { data: allowed } = await db.rpc("rate_limit_hit", {
+    p_key: `api:${key.id}`,
+    p_limit: API_RATE_LIMIT,
+    p_window_seconds: 60,
+  });
+  if (allowed === false) {
+    return apiError(429, "limite", `Limite de ${API_RATE_LIMIT} requisições por minuto.`, {
+      "Retry-After": "60",
+    });
+  }
+  // Último uso: no máximo uma escrita por minuto por chave.
+  if (!key.last_used_at || Date.now() - Date.parse(key.last_used_at) > 60_000) {
+    await db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id);
+  }
+  return { organizationId: key.organization_id, keyId: key.id, db };
+}
+
+/** Paginação: ?pagina=1&por_pagina=50 (máx. 100). */
+export function pageParams(url: URL) {
+  const page = Math.max(1, Number.parseInt(url.searchParams.get("pagina") ?? "1", 10) || 1);
+  const size = Math.min(
+    100,
+    Math.max(1, Number.parseInt(url.searchParams.get("por_pagina") ?? "50", 10) || 50),
+  );
+  return { page, size, from: (page - 1) * size, to: page * size - 1 };
+}
+
+export function pageBody<T>(dados: T[], page: number, size: number, total: number | null) {
+  return { dados, pagina: page, por_pagina: size, total: total ?? dados.length };
+}
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

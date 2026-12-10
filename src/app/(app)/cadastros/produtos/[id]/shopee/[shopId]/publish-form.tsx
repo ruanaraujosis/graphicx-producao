@@ -82,6 +82,7 @@ export function PublishForm({
   check: {
     images: number;
     productActive: boolean;
+    ncm: string | null;
     variants: { sku: string; price: number; stock: number | null; weight_g: number | null }[];
   };
 }) {
@@ -135,6 +136,7 @@ export function PublishForm({
       logistics: channels,
       images: check.images,
       productActive: check.productActive,
+      ncm: check.ncm,
       variants: check.variants,
     }),
     ...missingAttrs.map((a) => `Preencha o atributo obrigatório “${a.name}”.`),

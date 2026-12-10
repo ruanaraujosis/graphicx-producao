@@ -1036,6 +1036,11 @@ export type Database = {
       };
       orders: {
         Row: {
+          finished_at: string | null;
+          sla_paused_seconds: number;
+          sla_paused_since: string | null;
+          sla_due_at: string | null;
+          assignee_id: string | null;
           package_number: string | null;
           channel_fee: number | null;
           shipment_arranged_at: string | null;
@@ -1071,8 +1076,20 @@ export type Database = {
           created_by: string | null;
           created_at: string;
           updated_at: string;
+          kind: Database["public"]["Enums"]["order_kind"];
+          seller_id: string | null;
+          discount_percent: number;
+          discount_authorized_by: string | null;
+          discount_authorized_at: string | null;
+          first_purchase: boolean;
+          sold_at: string | null;
         };
         Insert: {
+          finished_at?: string | null;
+          sla_paused_seconds?: number;
+          sla_paused_since?: string | null;
+          sla_due_at?: string | null;
+          assignee_id?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1108,8 +1125,20 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          kind?: Database["public"]["Enums"]["order_kind"];
+          seller_id?: string | null;
+          discount_percent?: number;
+          discount_authorized_by?: string | null;
+          discount_authorized_at?: string | null;
+          first_purchase?: boolean;
+          sold_at?: string | null;
         };
         Update: {
+          finished_at?: string | null;
+          sla_paused_seconds?: number;
+          sla_paused_since?: string | null;
+          sla_due_at?: string | null;
+          assignee_id?: string | null;
           package_number?: string | null;
           channel_fee?: number | null;
           shipment_arranged_at?: string | null;
@@ -1145,6 +1174,13 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          kind?: Database["public"]["Enums"]["order_kind"];
+          seller_id?: string | null;
+          discount_percent?: number;
+          discount_authorized_by?: string | null;
+          discount_authorized_at?: string | null;
+          first_purchase?: boolean;
+          sold_at?: string | null;
         };
         Relationships: [
           {
@@ -1177,8 +1213,520 @@ export type Database = {
           },
         ];
       };
+      order_invoices: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          access_key: string;
+          number: number;
+          series: number;
+          issued_at: string;
+          total: number;
+          issuer_document: string;
+          storage_path: string;
+          status: string;
+          sent_at: string | null;
+          error: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          access_key: string;
+          number: number;
+          series: number;
+          issued_at: string;
+          total: number;
+          issuer_document: string;
+          storage_path: string;
+          status?: string;
+          sent_at?: string | null;
+          error?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          access_key?: string;
+          number?: number;
+          series?: number;
+          issued_at?: string;
+          total?: number;
+          issuer_document?: string;
+          storage_path?: string;
+          status?: string;
+          sent_at?: string | null;
+          error?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      order_returns: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          kind: string;
+          reason: string;
+          refund_amount: number;
+          refund_via: string;
+          idempotency_key: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          kind: string;
+          reason: string;
+          refund_amount: number;
+          refund_via: string;
+          idempotency_key: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          kind?: string;
+          reason?: string;
+          refund_amount?: number;
+          refund_via?: string;
+          idempotency_key?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      order_return_items: {
+        Row: {
+          id: string;
+          organization_id: string;
+          return_id: string;
+          order_item_id: string;
+          quantity: number;
+          amount: number;
+          restocked: boolean;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          return_id: string;
+          order_item_id: string;
+          quantity: number;
+          amount: number;
+          restocked?: boolean;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          return_id?: string;
+          order_item_id?: string;
+          quantity?: number;
+          amount?: number;
+          restocked?: boolean;
+        };
+        Relationships: [];
+      };
+      sla_settings: {
+        Row: {
+          organization_id: string;
+          hours_mode: string;
+          schedule: Json;
+          warning_pct: number;
+          critical_pct: number;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          hours_mode?: string;
+          schedule?: Json;
+          warning_pct?: number;
+          critical_pct?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          hours_mode?: string;
+          schedule?: Json;
+          warning_pct?: number;
+          critical_pct?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      api_keys: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: string;
+          scopes: string[];
+          last_used_at: string | null;
+          revoked_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          prefix: string;
+          key_hash: string;
+          scopes: string[];
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          prefix?: string;
+          key_hash?: string;
+          scopes?: string[];
+          last_used_at?: string | null;
+          revoked_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      api_idempotency: {
+        Row: {
+          organization_id: string;
+          key: string;
+          order_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          key: string;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          key?: string;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_endpoints: {
+        Row: {
+          id: string;
+          organization_id: string;
+          url: string;
+          events: string[];
+          description: string | null;
+          active: boolean;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          url: string;
+          events: string[];
+          description?: string | null;
+          active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          url?: string;
+          events?: string[];
+          description?: string | null;
+          active?: boolean;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_secrets: {
+        Row: {
+          endpoint_id: string;
+          organization_id: string;
+          secret: string;
+          created_at: string;
+        };
+        Insert: {
+          endpoint_id: string;
+          organization_id: string;
+          secret: string;
+          created_at?: string;
+        };
+        Update: {
+          endpoint_id?: string;
+          organization_id?: string;
+          secret?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      webhook_deliveries: {
+        Row: {
+          id: number;
+          organization_id: string;
+          endpoint_id: string;
+          event_id: string;
+          event: string;
+          payload: Json;
+          status: string;
+          attempts: number;
+          run_after: string;
+          response_status: number | null;
+          last_error: string | null;
+          created_at: string;
+          delivered_at: string | null;
+        };
+        Insert: {
+          organization_id: string;
+          endpoint_id: string;
+          event_id?: string;
+          event: string;
+          payload: Json;
+          status?: string;
+          attempts?: number;
+          run_after?: string;
+          response_status?: number | null;
+          last_error?: string | null;
+          created_at?: string;
+          delivered_at?: string | null;
+        };
+        Update: {
+          organization_id?: string;
+          endpoint_id?: string;
+          event_id?: string;
+          event?: string;
+          payload?: Json;
+          status?: string;
+          attempts?: number;
+          run_after?: string;
+          response_status?: number | null;
+          last_error?: string | null;
+          created_at?: string;
+          delivered_at?: string | null;
+        };
+        Relationships: [];
+      };
+      file_folders: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      file_assets: {
+        Row: {
+          id: string;
+          organization_id: string;
+          folder_id: string | null;
+          name: string;
+          storage_path: string;
+          mime_type: string | null;
+          size_bytes: number;
+          tags: string[];
+          customer_id: string | null;
+          order_id: string | null;
+          product_id: string | null;
+          uploaded_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          folder_id?: string | null;
+          name: string;
+          storage_path: string;
+          mime_type?: string | null;
+          size_bytes: number;
+          tags?: string[];
+          customer_id?: string | null;
+          order_id?: string | null;
+          product_id?: string | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          folder_id?: string | null;
+          name?: string;
+          storage_path?: string;
+          mime_type?: string | null;
+          size_bytes?: number;
+          tags?: string[];
+          customer_id?: string | null;
+          order_id?: string | null;
+          product_id?: string | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      sla_holidays: {
+        Row: {
+          id: string;
+          organization_id: string;
+          day: string;
+          name: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          day: string;
+          name: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          day?: string;
+          name?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      sales_settings: {
+        Row: {
+          organization_id: string;
+          seller_max_discount: number;
+          manager_max_discount: number;
+          require_payment_method: boolean;
+          warn_overdue_receivables: boolean;
+          tag_first_purchase: boolean;
+          warn_incomplete_address: boolean;
+          default_note: string | null;
+          print_code: string;
+          print_product_images: boolean;
+          print_item_order: string;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          seller_max_discount?: number;
+          manager_max_discount?: number;
+          require_payment_method?: boolean;
+          warn_overdue_receivables?: boolean;
+          tag_first_purchase?: boolean;
+          warn_incomplete_address?: boolean;
+          default_note?: string | null;
+          print_code?: string;
+          print_product_images?: boolean;
+          print_item_order?: string;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          seller_max_discount?: number;
+          manager_max_discount?: number;
+          require_payment_method?: boolean;
+          warn_overdue_receivables?: boolean;
+          tag_first_purchase?: boolean;
+          warn_incomplete_address?: boolean;
+          default_note?: string | null;
+          print_code?: string;
+          print_product_images?: boolean;
+          print_item_order?: string;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      discount_authorizations: {
+        Row: {
+          id: string;
+          organization_id: string;
+          authorized_by: string;
+          max_percent: number;
+          expires_at: string;
+          used_at: string | null;
+          order_id: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          authorized_by?: string;
+          max_percent: number;
+          expires_at?: string;
+          used_at?: string | null;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          authorized_by?: string;
+          max_percent?: number;
+          expires_at?: string;
+          used_at?: string | null;
+          order_id?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       order_items: {
         Row: {
+          complement: string | null;
+          finishing: string | null;
+          height_cm: number | null;
+          width_cm: number | null;
           id: string;
           organization_id: string;
           order_id: string;
@@ -1192,6 +1740,10 @@ export type Database = {
           updated_at: string;
         };
         Insert: {
+          complement?: string | null;
+          finishing?: string | null;
+          height_cm?: number | null;
+          width_cm?: number | null;
           id?: string;
           organization_id: string;
           order_id: string;
@@ -1205,6 +1757,10 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          complement?: string | null;
+          finishing?: string | null;
+          height_cm?: number | null;
+          width_cm?: number | null;
           id?: string;
           organization_id?: string;
           order_id?: string;
@@ -1253,6 +1809,10 @@ export type Database = {
           actor_id: string | null;
           actor_label: string | null;
           created_at: string;
+          subject_id: string | null;
+          attachment_path: string | null;
+          attachment_name: string | null;
+          attachment_size: number | null;
         };
         Insert: {
           id?: never;
@@ -1265,6 +1825,10 @@ export type Database = {
           actor_id?: string | null;
           actor_label?: string | null;
           created_at?: string;
+          subject_id?: string | null;
+          attachment_path?: string | null;
+          attachment_name?: string | null;
+          attachment_size?: number | null;
         };
         Update: {
           id?: never;
@@ -1277,6 +1841,10 @@ export type Database = {
           actor_id?: string | null;
           actor_label?: string | null;
           created_at?: string;
+          subject_id?: string | null;
+          attachment_path?: string | null;
+          attachment_name?: string | null;
+          attachment_size?: number | null;
         };
         Relationships: [
           {
@@ -1835,6 +2403,10 @@ export type Database = {
           ncm: string | null;
           cest: string | null;
           cfop: string | null;
+          cfop_other_state: string | null;
+          csosn: string | null;
+          measure_unit: string;
+          origin: number;
           active: boolean;
           created_at: string;
           updated_at: string;
@@ -1850,6 +2422,10 @@ export type Database = {
           ncm?: string | null;
           cest?: string | null;
           cfop?: string | null;
+          cfop_other_state?: string | null;
+          csosn?: string | null;
+          measure_unit?: string;
+          origin?: number;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -1865,6 +2441,10 @@ export type Database = {
           ncm?: string | null;
           cest?: string | null;
           cfop?: string | null;
+          cfop_other_state?: string | null;
+          csosn?: string | null;
+          measure_unit?: string;
+          origin?: number;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -1900,6 +2480,7 @@ export type Database = {
           length_cm: number | null;
           width_cm: number | null;
           height_cm: number | null;
+          gtin: string | null;
           active: boolean;
           created_at: string;
           updated_at: string;
@@ -1917,6 +2498,7 @@ export type Database = {
           length_cm?: number | null;
           width_cm?: number | null;
           height_cm?: number | null;
+          gtin?: string | null;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -1934,6 +2516,7 @@ export type Database = {
           length_cm?: number | null;
           width_cm?: number | null;
           height_cm?: number | null;
+          gtin?: string | null;
           active?: boolean;
           created_at?: string;
           updated_at?: string;
@@ -2761,14 +3344,112 @@ export type Database = {
         Args: { p_order: string; p_items: Json };
         Returns: undefined;
       };
+      return_sale: {
+        Args: { p_order: string; p_items: Json; p_reason: string; p_key: string };
+        Returns: string;
+      };
+      cancel_sale: {
+        Args: { p_order: string; p_reason: string; p_key: string };
+        Returns: string;
+      };
+      sla_report: {
+        Args: { p_org: string; p_from: string; p_to: string };
+        Returns: Json;
+      };
+      set_order_assignee: {
+        Args: { p_order: string; p_user: string | null };
+        Returns: undefined;
+      };
+      api_create_order: {
+        Args: { p_org: string; p_fields: Json; p_items: Json; p_idempotency_key?: string };
+        Returns: string;
+      };
+      webhook_claim: {
+        Args: { p_limit?: number };
+        Returns: {
+          id: number;
+          endpoint_id: string;
+          url: string;
+          secret: string;
+          event: string;
+          event_id: string;
+          payload: Json;
+          attempts: number;
+        }[];
+      };
+      webhook_finish: {
+        Args: { p_id: number; p_ok: boolean; p_status?: number; p_error?: string };
+        Returns: undefined;
+      };
+      webhook_retry: {
+        Args: { p_id: number };
+        Returns: undefined;
+      };
+      file_storage_usage: {
+        Args: { p_org: string };
+        Returns: { total_bytes: number; file_count: number }[];
+      };
+      platform_file_usage: {
+        Args: never;
+        Returns: { organization_id: string; total_bytes: number; file_count: number }[];
+      };
+      order_audit: {
+        Args: { p_order: string };
+        Returns: {
+          id: number;
+          table_name: string;
+          action: string;
+          changed_fields: string[] | null;
+          old_data: Json | null;
+          new_data: Json | null;
+          actor_id: string | null;
+          created_at: string;
+        }[];
+      };
+      sales_report: {
+        Args: {
+          p_org: string;
+          p_from: string;
+          p_to: string;
+          p_group?: string;
+          p_channel?: string | null;
+          p_status?: string | null;
+          p_seller?: string | null;
+          p_customer?: string | null;
+        };
+        Returns: Json;
+      };
+      customer_overdue: {
+        Args: { p_customer: string };
+        Returns: { overdue_count: number; overdue_total: number; oldest_due: string | null }[];
+      };
+      create_sale: {
+        Args: {
+          p_org: string;
+          p_fields: Json;
+          p_items: Json;
+          p_paid?: boolean;
+          p_authorization?: string;
+        };
+        Returns: string;
+      };
       quick_sale: {
         Args: { p_org: string; p_fields: Json; p_items: Json; p_paid?: boolean };
         Returns: string;
+      };
+      rate_limit_blocked: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number };
+        Returns: boolean;
+      };
+      rate_limit_reset: {
+        Args: { p_key: string };
+        Returns: undefined;
       };
       rate_limit_hit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
       };
+      art_link_state: { Args: { p_token: string }; Returns: Json };
       resolve_art_link: {
         Args: { p_token: string };
         Returns: { link_id: string; organization_id: string; order_id: string }[];
@@ -2820,7 +3501,8 @@ export type Database = {
         | "expedicao"
         | "enviado"
         | "entregue"
-        | "cancelado";
+        | "cancelado"
+        | "vendido";
       order_item_stock: "livre" | "reservado" | "baixado";
       art_version_status: "pendente" | "aprovada" | "alteracao" | "substituida";
       order_event_type:
@@ -2832,7 +3514,11 @@ export type Database = {
         | "prova"
         | "arte_aprovada"
         | "alteracao_pedida"
-        | "arte_final";
+        | "arte_final"
+        | "desconto_autorizado"
+        | "devolucao"
+        | "responsavel";
+      order_kind: "producao" | "venda";
       sales_channel: "balcao" | "shopee" | "whatsapp";
       person_type: "pf" | "pj";
       fulfillment_mode: "sob_encomenda" | "pronta_entrega";

@@ -6,6 +6,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { chatMessage, DEFAULT_CHAT_TEMPLATE, isChatNotAllowed, sendChatText } from "./shopee/chat";
 import { ShopeeError } from "./shopee/client";
 import { requireShopeeConfig } from "./shopee/config";
+import { isMissingInvoice, uploadInvoiceXml } from "./shopee/invoices";
 import { arrangeShipment, getTrackingNumber, type ShipMode } from "./shopee/logistics";
 import {
   boostItems,
@@ -18,6 +19,7 @@ import { AUTO_REPLY_MIN_STARS, buyerFirstName, suggestReply } from "./replies";
 import {
   getOrderDetails,
   getOrderFee,
+  invoiceSituation,
   listOrderSns,
   ORDER_LIST_MAX_RANGE_S,
   type ShopeeOrder,
@@ -29,6 +31,7 @@ import {
   updateDaysToShip,
   updatePrice,
   updateStock,
+  updateTaxInfo,
 } from "./shopee/products";
 import { type PublicationPayload, publicationProblems } from "./publication";
 import {
@@ -71,6 +74,34 @@ async function saveShopeeOrder(shop: ShopRow, order: ShopeeOrder) {
     p_order: neutral,
   });
   if (error) throw new Error(`Pedido ${order.order_sn}: ${error.message}`);
+  await syncInvoiceSituation(shop, order);
+}
+
+/**
+ * A Shopee confere a nota com a SEFAZ depois do envio: aceita (valid) ou recusa
+ * (pending + motivo). Reflete isso na nota anexada ao pedido.
+ */
+async function syncInvoiceSituation(shop: ShopRow, order: ShopeeOrder) {
+  const situation = invoiceSituation(order.invoice_data);
+  if (!situation) return;
+  const db = admin();
+  const { data: row } = await db
+    .from("orders")
+    .select("id")
+    .eq("shop_id", shop.id)
+    .eq("external_id", order.order_sn)
+    .maybeSingle();
+  if (!row) return;
+  let query = db
+    .from("order_invoices")
+    .update(situation)
+    .eq("order_id", row.id)
+    .neq("status", situation.status);
+  // Só a nota que a Shopee conhece: uma recém-substituída ainda vai ser conferida.
+  const key = order.invoice_data?.access_key?.replace(/\D/g, "");
+  if (key?.length === 44) query = query.eq("access_key", key);
+  const { error } = await query;
+  if (error) throw new Error(`Nota do pedido ${order.order_sn}: ${error.message}`);
 }
 
 type Target = Database["public"]["Functions"]["marketplace_listing_targets"]["Returns"][number];
@@ -315,6 +346,7 @@ export const handlers: Record<string, JobHandler> = {
         logistics: pub.logistics,
         images: p.images.length,
         productActive: p.product.active,
+        ncm: p.product.ncm,
         variants: p.variants,
       });
       if (problems.length) throw new PermanentError(problems.join(" "));
@@ -356,6 +388,7 @@ export const handlers: Record<string, JobHandler> = {
             productionDays: p.product.production_days,
             imageIds,
             variants,
+            tax: p.product,
           },
           { onLog },
         );
@@ -410,6 +443,49 @@ export const handlers: Record<string, JobHandler> = {
   },
 
   // Organiza o envio na Shopee (agência ou coleta) e busca o código de rastreio.
+  // Dados fiscais do produto mudaram: atualiza os anúncios já publicados nesta loja.
+  "listing.tax": async ({ job, shop }) => {
+    const productId = (job.payload as { product_id?: string }).product_id;
+    if (!productId) throw new PermanentError("Produto não informado.");
+    const db = admin();
+    const { data: product, error } = await db
+      .from("products")
+      .select("ncm, cest, cfop, cfop_other_state, csosn, origin, measure_unit")
+      .eq("id", productId)
+      .eq("organization_id", shop.organization_id)
+      .maybeSingle();
+    if (error) throw new Error(`Produto: ${error.message}`);
+    if (!product) throw new PermanentError("Produto não encontrado.");
+    const { data: rows, error: listErr } = await db
+      .from("marketplace_listings")
+      .select("id, external_item_id, external_model_id, product_variants!inner(product_id, gtin)")
+      .eq("shop_id", shop.id)
+      .eq("product_variants.product_id", productId);
+    if (listErr) throw new Error(`Anúncios: ${listErr.message}`);
+    const items = new Map<string, { ids: string[]; gtins: (string | null)[] }>();
+    for (const r of rows ?? []) {
+      const it = items.get(r.external_item_id) ?? { ids: [], gtins: [] };
+      it.ids.push(r.id);
+      if (!r.external_model_id) it.gtins.push(r.product_variants.gtin);
+      items.set(r.external_item_id, it);
+    }
+    if (!items.size) return;
+    const config = requireShopeeConfig();
+    const creds = await shopCredentials(shop);
+    const onLog = logger(shop);
+    for (const [itemId, it] of items) {
+      // Anúncio sem variações: o GTIN fica no item. Com variações, cada modelo tem o seu.
+      const gtin = it.gtins.length === 1 && it.ids.length === 1 ? it.gtins[0] : undefined;
+      try {
+        await updateTaxInfo(config, creds, itemId, product, gtin, { onLog });
+      } catch (e) {
+        const message = `Dados fiscais: ${itemError(e)}`;
+        for (const id of it.ids) await markListing(id, { sync_error: message });
+        throw e;
+      }
+    }
+  },
+
   "shipment.arrange": async ({ job, shop }) => {
     const order = await shopOrder(shop, (job.payload as { order_id?: string }).order_id);
     if (order.status === "cancelado") throw new PermanentError("Pedido cancelado.");
@@ -420,6 +496,10 @@ export const handlers: Record<string, JobHandler> = {
     try {
       await arrangeShipment(config, creds, ref, shop.ship_mode as ShipMode, { onLog });
     } catch (e) {
+      if (isMissingInvoice(e))
+        throw new PermanentError(
+          "A Shopee só libera o envio com a nota fiscal: anexe o XML da NF-e no pedido.",
+        );
       // Erro de cadastro/transportadora: repetir não resolve.
       if (e instanceof Error && !(e instanceof ShopeeError)) throw new PermanentError(e.message);
       throw e;
@@ -443,6 +523,51 @@ export const handlers: Record<string, JobHandler> = {
         p_run_after: new Date(Date.now() + 2 * 60_000).toISOString(),
       });
     }
+  },
+
+  // Envia à Shopee o XML da NF-e anexado ao pedido (sem a nota, não sai etiqueta).
+  "invoice.upload": async ({ job, shop }) => {
+    const order = await shopOrder(shop, (job.payload as { order_id?: string }).order_id);
+    const db = admin();
+    const { data: invoice } = await db
+      .from("order_invoices")
+      .select("id, access_key, storage_path")
+      .eq("order_id", order.id)
+      .maybeSingle();
+    if (!invoice) throw new PermanentError("O pedido não tem nota anexada.");
+    const fail = async (message: string) => {
+      await db
+        .from("order_invoices")
+        .update({ status: "erro", error: message.slice(0, 500) })
+        .eq("id", invoice.id);
+      return new PermanentError(message);
+    };
+    const { data: file, error } = await db.storage
+      .from("notas-fiscais")
+      .download(invoice.storage_path);
+    if (error || !file) throw await fail("O arquivo da nota não foi encontrado. Anexe de novo.");
+    try {
+      await uploadInvoiceXml(
+        requireShopeeConfig(),
+        await shopCredentials(shop),
+        order.external_id,
+        new Uint8Array(await file.arrayBuffer()),
+        `NFe${invoice.access_key}.xml`,
+        { onLog: logger(shop) },
+      );
+    } catch (e) {
+      // Rede, token e instabilidade da Shopee: a fila tenta de novo. O resto é da nota.
+      const retry =
+        !(e instanceof ShopeeError) ||
+        e.isAuth ||
+        /^(network|http_5\d\d|error_server|error_database|error_network)$/.test(e.code);
+      if (retry) throw e;
+      throw await fail(`A Shopee recusou a nota: ${e.message}`);
+    }
+    await db
+      .from("order_invoices")
+      .update({ status: "enviada", sent_at: new Date().toISOString(), error: null })
+      .eq("id", invoice.id);
   },
 
   // Busca o código de rastreio (tenta de novo com espera crescente até sair).

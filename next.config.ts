@@ -11,6 +11,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  experimental: {
+    // XML da NF-e anexada vai até 1 MB (limite da Shopee); o padrão de 1 MB não cabe com o envelope.
+    serverActions: { bodySizeLimit: "2mb" },
+  },
   turbopack: {
     root: import.meta.dirname,
     rules: {

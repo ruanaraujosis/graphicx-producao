@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GripVertical, Loader2, Palette, Radio } from "lucide-react";
+import { ArrowRight, GripVertical, Loader2, Palette, Radio, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { ChannelBadge, type Channel } from "@/components/kit/channel-badge";
 import { DueBadge } from "@/components/kit/order-badges";
+import { SlaBadge } from "@/components/kit/sla-badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -17,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Permission } from "@/lib/auth/permissions";
+import type { SlaInput } from "@/lib/orders/sla";
 import { dueRisk } from "@/lib/orders/deadline";
 import {
   BOARD_STATUSES,
@@ -37,6 +39,9 @@ export type BoardOrder = {
   customerName: string;
   dueDate: string | null;
   needsArt: boolean;
+  sla: SlaInput;
+  /** Nome do responsável pela OS. */
+  assignee: string | null;
   items: string[];
 };
 
@@ -280,6 +285,7 @@ function OrderCard({
       </div>
       <div className="flex flex-wrap gap-1.5">
         <DueBadge due={order.dueDate} status={order.status} today={today} />
+        <SlaBadge order={order.sla} />
         <ChannelBadge channel={order.channel} />
         {order.needsArt && (
           <span className="inline-flex h-6 items-center gap-1 rounded-full bg-info-soft px-2 text-xs text-info">
@@ -288,6 +294,10 @@ function OrderCard({
           </span>
         )}
       </div>
+      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+        <UserRound className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">{order.assignee ?? "Sem responsável"}</span>
+      </p>
       {order.items.length > 0 && (
         <p className="line-clamp-2 text-xs text-muted-foreground">
           {order.items.slice(0, 2).join(" · ")}

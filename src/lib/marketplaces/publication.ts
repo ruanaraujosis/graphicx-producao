@@ -3,6 +3,8 @@
  * que falta) e no servidor (antes de chamar a Shopee).
  */
 
+import type { ProductTax } from "./shopee/tax";
+
 export type PublicationVariant = {
   variant_id: string;
   sku: string;
@@ -13,6 +15,7 @@ export type PublicationVariant = {
   length_cm: number | null;
   width_cm: number | null;
   height_cm: number | null;
+  gtin: string | null;
 };
 
 export type PublicationPayload = {
@@ -32,7 +35,7 @@ export type PublicationPayload = {
     item_status: "NORMAL" | "UNLIST";
     external_item_id: string | null;
   };
-  product: { name: string; production_days: number; active: boolean };
+  product: { name: string; production_days: number; active: boolean } & ProductTax;
   images: string[];
   variants: PublicationVariant[];
 };
@@ -46,6 +49,8 @@ export function publicationProblems(p: {
   logistics: unknown[];
   images: number;
   productActive: boolean;
+  /** NCM do produto: a Shopee Brasil usa na nota fiscal. */
+  ncm: string | null;
   variants: Pick<PublicationVariant, "sku" | "price" | "stock" | "weight_g">[];
 }) {
   const problems: string[] = [];
@@ -57,6 +62,8 @@ export function publicationProblems(p: {
   if (!p.logistics.length) problems.push("Escolha pelo menos uma forma de envio.");
   if (!p.images) problems.push("Cadastre pelo menos uma foto do produto.");
   if (!p.productActive) problems.push("O produto está inativo.");
+  if (!p.ncm)
+    problems.push("Informe o NCM do produto (Dados fiscais): a Shopee usa na nota fiscal.");
   if (!p.variants.length) problems.push("O produto não tem variações ativas.");
   if (p.variants.length > MAX_VARIANTS)
     problems.push(`A Shopee aceita até ${MAX_VARIANTS} variações por anúncio.`);

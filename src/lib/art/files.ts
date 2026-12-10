@@ -3,7 +3,7 @@
 export const ART_BUCKET = "artes";
 
 /** Pastas dentro de {gráfica}/{pedido}/. */
-export type ArtFolder = "cliente" | "provas" | "final";
+export type ArtFolder = "cliente" | "provas" | "final" | "anexos";
 
 /** Limite do bucket (50 MB). */
 export const MAX_ART_FILE_BYTES = 50 * 1024 * 1024;

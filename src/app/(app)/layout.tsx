@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Logo } from "@/components/brand/logo";
 import { BottomNav } from "@/components/shell/bottom-nav";
 import { SidebarNav, SidebarNavSkeleton } from "@/components/shell/sidebar-nav";
+import { ArtWatcher } from "@/components/shell/art-watcher";
 import { CastToTv } from "@/components/shell/cast-to-tv";
 import { UserMenu } from "@/components/shell/user-menu";
 import { getShellContext } from "@/lib/auth/dal";
@@ -76,6 +77,9 @@ async function HeaderUser() {
   const { session, membership } = await getShellContext();
   return (
     <div className="flex items-center gap-1">
+      {membership && can(membership.permissions, ["pedidos.ver", "artes.ver", "pcp.ver"]) && (
+        <ArtWatcher organizationId={membership.organizationId} />
+      )}
       {membership && (
         <CastToTv canConnect={can(membership.permissions, "configuracoes.gerenciar")} />
       )}

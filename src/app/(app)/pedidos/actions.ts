@@ -1,7 +1,7 @@
-"use server";
+﻿"use server";
 
-import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { customerSchema } from "@/app/(app)/cadastros/clientes/schema";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
@@ -10,6 +10,7 @@ import { ilikeTerm } from "@/lib/list-params";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 import { commentSchema, orderSchema } from "./schema";
+import { MAX_ART_FILE_BYTES, artPath, isArtPathOf } from "@/lib/art/files";
 
 function revalidateOrders(id?: string) {
   revalidatePath("/pedidos");
@@ -47,6 +48,9 @@ export async function saveOrder(
     description: i.description,
     quantity: i.quantity,
     unit_price: i.unit_price,
+    width_cm: i.width_cm,
+    height_cm: i.height_cm,
+    finishing: i.finishing,
   }));
 
   const supabase = await createClient();
@@ -89,81 +93,11 @@ export async function saveOrder(
   };
 }
 
-const quickSaleSchema = z.object({
-  channel: z.enum(["balcao", "whatsapp"]),
-  customer_id: z.uuid().nullable(),
-  customer_name: z.string().trim().max(160),
-  customer_phone: z.string().trim().max(20),
-  payment_method_id: z.uuid().nullable(),
-  discount: z.number().min(0).max(10_000_000),
-  paid: z.boolean(),
-  items: z
-    .array(
-      z.object({
-        variant_id: z.uuid().nullable(),
-        description: z.string().trim().min(1).max(300),
-        quantity: z.number().positive().max(1_000_000),
-        unit_price: z.number().min(0).max(10_000_000),
-      }),
-    )
-    .min(1, "Inclua pelo menos um produto.")
-    .max(100, "Máximo de 100 itens."),
-});
-
-/**
- * Venda rápida no balcão: o pedido nasce entregue, o estoque é baixado na hora
- * e, com "pago agora", a conta a receber já fica recebida.
- */
-export async function quickSale(
-  input: unknown,
-): Promise<ActionResult<{ id: string; number: number }>> {
-  const { membership } = await requireOrg("pedidos.gerenciar");
-  const parsed = quickSaleSchema.safeParse(input);
-  if (!parsed.success)
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Confira a venda." };
-  const v = parsed.data;
-  const subtotal = v.items.reduce((s, i) => s + i.quantity * i.unit_price, 0);
-  if (v.discount > subtotal) return { ok: false, error: "O desconto é maior que o total." };
-  const phone = digits(v.customer_phone);
-
-  const supabase = await createClient();
-  const { data: id, error } = await supabase.rpc("quick_sale", {
-    p_org: membership.organizationId,
-    p_fields: {
-      channel: v.channel,
-      customer_id: v.customer_id ?? "",
-      customer_name: v.customer_name.length >= 2 ? v.customer_name : "Consumidor final",
-      customer_phone: phone.length >= 10 ? phone : "",
-      payment_method_id: v.payment_method_id ?? "",
-      discount: v.discount,
-      shipping: 0,
-    },
-    p_items: v.items.map((i) => ({ ...i, id: "", variant_id: i.variant_id ?? "" })),
-    p_paid: v.paid,
-  });
-  if (error || !id)
-    return {
-      ok: false,
-      error: error
-        ? dbErrorMessage(error, { fallback: "Não foi possível lançar a venda." })
-        : "Erro.",
-    };
-  const { data: order } = await supabase.from("orders").select("number").eq("id", id).single();
-  revalidateOrders();
-  revalidatePath("/financeiro");
-  revalidatePath("/estoque");
-  return {
-    ok: true,
-    message: `Venda #${order?.number ?? ""} lançada.`,
-    data: { id, number: order?.number ?? 0 },
-  };
-}
-
 export type CustomerHit = { id: string; name: string; phone: string | null };
 
 /** Busca rápida de clientes para o formulário do pedido. */
 export async function searchCustomers(q: string): Promise<CustomerHit[]> {
-  const { membership } = await requireOrg("pedidos.gerenciar");
+  const { membership } = await requireOrg(["pedidos.gerenciar", "vendas.gerenciar"]);
   const term = q.trim();
   if (term.length < 2) return [];
   const supabase = await createClient();
@@ -222,18 +156,82 @@ export async function addOrderComment(input: unknown): Promise<ActionResult> {
   const parsed = commentSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Comentário inválido." };
+  const { attachment } = parsed.data;
+  if (
+    attachment &&
+    !isArtPathOf(attachment.path, membership.organizationId, parsed.data.order_id, "anexos")
+  )
+    return { ok: false, error: "Anexo inválido." };
   const supabase = await createClient();
   const { error } = await supabase.from("order_events").insert({
     organization_id: membership.organizationId,
     order_id: parsed.data.order_id,
     type: "comentario",
     message: parsed.data.message,
+    attachment_path: attachment?.path ?? null,
+    attachment_name: attachment?.name ?? null,
+    attachment_size: attachment?.size ?? null,
   });
   if (error) {
-    return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível comentar." }) };
+    return {
+      ok: false,
+      error: dbErrorMessage(error, { fallback: "Não foi possível comentar." }),
+    };
   }
   revalidatePath(`/pedidos/${parsed.data.order_id}`);
   return { ok: true, message: "Comentário registrado." };
+}
+
+const COMMENT_PERMISSIONS = [
+  "pedidos.gerenciar",
+  "artes.gerenciar",
+  "pcp.gerenciar",
+  "expedicao.gerenciar",
+] as const;
+
+/** Caminho para o navegador enviar o anexo do comentário (o RLS do Storage confere). */
+export async function prepareOrderAttachment(input: {
+  orderId: string;
+  fileName: string;
+  size: number;
+}): Promise<ActionResult<{ path: string }>> {
+  const { membership } = await requireOrg([...COMMENT_PERMISSIONS]);
+  if (!z.uuid().safeParse(input.orderId).success || !input.fileName)
+    return { ok: false, error: "Arquivo inválido." };
+  if (!(input.size > 0) || input.size > MAX_ART_FILE_BYTES)
+    return { ok: false, error: "Arquivo grande demais (máximo 50 MB)." };
+  const supabase = await createClient();
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", input.orderId)
+    .eq("organization_id", membership.organizationId)
+    .maybeSingle();
+  if (!order) return { ok: false, error: "Pedido não encontrado." };
+  return {
+    ok: true,
+    message: "",
+    data: { path: artPath(membership.organizationId, order.id, "anexos", input.fileName) },
+  };
+}
+
+/** Designa (ou tira) o responsável pela OS. */
+export async function setOrderAssignee(
+  orderId: string,
+  userId: string | null,
+): Promise<ActionResult> {
+  await requireOrg([...COMMENT_PERMISSIONS]);
+  if (!z.uuid().safeParse(orderId).success || (userId && !z.uuid().safeParse(userId).success))
+    return { ok: false, error: "Dados inválidos." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_order_assignee", { p_order: orderId, p_user: userId });
+  if (error)
+    return {
+      ok: false,
+      error: dbErrorMessage(error, { fallback: "Não foi possível mudar o responsável." }),
+    };
+  revalidateOrders(orderId);
+  return { ok: true, message: userId ? "Responsável definido." : "Etapa sem responsável." };
 }
 
 /** Cadastra o cliente sem sair do pedido (quem cria pedidos pode cadastrar clientes). */
