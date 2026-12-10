@@ -271,13 +271,13 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $
+as $$
   select private.quote_link_state(l.id)
   from public.quote_links l
   where l.order_id = p_order
   order by l.created_at desc
   limit 1
-$;
+$$;
 
 revoke all on function public.quote_status(uuid) from public, anon;
 grant execute on function public.quote_status(uuid) to authenticated;
