@@ -44,6 +44,8 @@ import { OrderQrDialog } from "./order-qr-dialog";
 import { ProofPins } from "./proof-pins";
 import { ShopeeInvoice } from "./shopee-invoice";
 import { ShopeeShipping } from "./shopee-shipping";
+import { QuoteBox, type QuoteVersionView } from "./quote-box";
+import { isQuoteLinkState } from "@/lib/orders/quote";
 import { SHOPEE_STATUS_LABELS } from "@/lib/marketplaces/shopee/labels";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -91,7 +93,7 @@ async function Pedido({ params }: { params: Params }) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, quote_valid_until, quote_terms, quote_sent_at, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -145,6 +147,49 @@ async function Pedido({ params }: { params: Params }) {
   ]);
 
   const events = eventsRes.data ?? [];
+
+  // Proposta do orçamento: versões, respostas do cliente, link atual e situação.
+  const canSeeQuote = can(perms, "pedidos.ver");
+  const [quoteVersionsRes, quoteResponsesRes, quoteLinkRes, quoteStateRes] = canSeeQuote
+    ? await Promise.all([
+        supabase
+          .from("quote_versions")
+          .select("id, version, total, valid_until, created_at")
+          .eq("order_id", id)
+          .order("version", { ascending: false }),
+        supabase
+          .from("quote_responses")
+          .select("id, version_id, decision, comment, responder_name, created_at")
+          .eq("order_id", id)
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("quote_links")
+          .select("token")
+          .eq("order_id", id)
+          .is("revoked_at", null)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase.rpc("quote_status", { p_order: id }),
+      ])
+    : [{ data: [] }, { data: [] }, { data: null }, { data: null }];
+  const quoteVersions: QuoteVersionView[] = (quoteVersionsRes.data ?? []).map((v) => ({
+    id: v.id,
+    version: v.version,
+    total: v.total,
+    validUntil: v.valid_until,
+    createdAt: v.created_at,
+    responses: (quoteResponsesRes.data ?? [])
+      .filter((r) => r.version_id === v.id)
+      .map((r) => ({
+        id: r.id,
+        decision: r.decision,
+        comment: r.comment,
+        name: r.responder_name,
+        at: r.created_at,
+      })),
+  }));
+  const quoteState = isQuoteLinkState(quoteStateRes.data) ? quoteStateRes.data : null;
   const versions = versionsRes.data ?? [];
   const files = filesRes.data ?? [];
   const reviews = reviewsRes.data ?? [];
@@ -368,6 +413,30 @@ async function Pedido({ params }: { params: Params }) {
               ))}
             </ul>
           </Card>
+
+          {/* Proposta do orçamento */}
+          {canSeeQuote && (status === "orcamento" || quoteVersions.length > 0) && (
+            <Card
+              title="Proposta"
+              description="O cliente confere o orçamento pelo link e aceita ou pede ajuste. Não é documento fiscal."
+            >
+              <QuoteBox
+                orderId={order.id}
+                orderLabel={orderNumber(order.number)}
+                orgName={membership.name}
+                customerName={order.customer_name}
+                customerPhone={order.customer_phone}
+                isQuote={status === "orcamento"}
+                validUntil={order.quote_valid_until}
+                terms={order.quote_terms}
+                today={todayIso()}
+                link={quoteLinkRes.data}
+                state={quoteState}
+                versions={quoteVersions}
+                canManage={canManageOrder}
+              />
+            </Card>
+          )}
 
           {/* Arte */}
           {order.needs_art && canSeeArt && (
@@ -841,6 +910,12 @@ function eventText(
       return "pediu alteração na arte";
     case "arte_final":
       return "anexou o arquivo final";
+    case "proposta_enviada":
+      return `enviou a proposta ${e.message?.match(/v\d+/)?.[0] ?? ""}`.trim();
+    case "proposta_aceita":
+      return "aceitou a proposta";
+    case "proposta_ajuste":
+      return "pediu ajuste na proposta";
     case "desconto_autorizado":
       return "liberou o desconto acima do limite do vendedor";
     case "devolucao":
