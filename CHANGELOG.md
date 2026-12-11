@@ -4,6 +4,10 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Auditoria do link da proposta:** cada visita do cliente ao link (inclusive robôs de pré-visualização do WhatsApp) gravava uma linha na auditoria. Agora o link só é auditado quando é criado, revogado, muda de prazo ou é excluído.
+
 ### Adicionado
 
 - **Checagem das migrations (desenvolvimento):** `npm run db:checar` confere as regras do banco antes do push: delimitador `$$` quebrado, tabela nova sem RLS, políticas, auditoria, `organization_id` ou `revoke ... from anon`, função `security definer` sem `search_path` fixo ou executável por qualquer um, valor de enum criado e usado na mesma migration, `grant all` para anon e tabela sem teste pgTAP. Roda no CI (teste que confere todas as migrations) e como hook do Claude Code ao gravar uma migration. Inclui o agente `revisor-banco` (`.claude/agents/`), que revisa o diff com o checklist de segurança e multi-empresa do projeto. Ideia adaptada do revisor de banco do projeto aberto ECC (licença MIT), com as regras do graphicX.
