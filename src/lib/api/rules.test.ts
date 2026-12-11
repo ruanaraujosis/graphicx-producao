@@ -8,6 +8,7 @@ import {
   hashApiKey,
   looksLikeApiKey,
   signWebhook,
+  parseWebhookUrl,
   webhookUrlProblem,
 } from "./rules";
 
@@ -52,12 +53,32 @@ describe("webhooks", () => {
     ["https://10.0.0.1/x", "público"],
     ["https://usuario:senha@exemplo.com", "usuário"],
     ["nada", "válido"],
+    ["https://0x7f.1/", "público"],
+    ["https://0x7f000001/", "público"],
+    ["https://2130706433/", "público"],
+    ["https://127.0.0.1\\.x.com/", "público"],
+    ["https://%6c%6fcalhost/", "público"],
+    ["https://127。0。0。1/", "público"],
+    ["https://redis/", "público"],
+    ["https://localhost./x", "público"],
+    ["https://10.0.0.1.nip.io/", "público"],
+    ["https://[::1]/", "público"],
   ])("recusa %s", (url, trecho) => {
     expect(webhookUrlProblem(url)).toContain(trecho);
   });
 
   it("aceita https público", () => {
     expect(webhookUrlProblem("https://minhaloja.com.br/webhooks/graphicx")).toBeNull();
+    expect(webhookUrlProblem("HTTPS://Loja.COM/@conta?e=a@b")).toBeNull();
+  });
+
+  it("normaliza o endereço que vai para o banco", () => {
+    expect(parseWebhookUrl("HTTPS://Loja.COM:8443/x y")).toEqual({
+      url: "https://loja.com:8443/x%20y",
+    });
+    expect(parseWebhookUrl("https://café.com.br/x")).toEqual({
+      url: "https://xn--caf-dma.com.br/x",
+    });
   });
 });
 

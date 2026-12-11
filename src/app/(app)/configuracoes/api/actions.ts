@@ -7,7 +7,7 @@ import {
   generateApiKey,
   generateWebhookSecret,
   WEBHOOK_EVENTS,
-  webhookUrlProblem,
+  parseWebhookUrl,
 } from "@/lib/api/rules";
 import { requireOrg } from "@/lib/auth/dal";
 import { dbErrorMessage, type ActionResult } from "@/lib/crud";
@@ -77,15 +77,15 @@ export async function createWebhook(input: unknown): Promise<ActionResult<{ secr
   const parsed = webhookSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
-  const problem = webhookUrlProblem(parsed.data.url);
-  if (problem) return { ok: false, error: problem };
+  const target = parseWebhookUrl(parsed.data.url);
+  if ("error" in target) return { ok: false, error: target.error };
 
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("webhook_endpoints")
     .insert({
       organization_id: membership.organizationId,
-      url: parsed.data.url,
+      url: target.url,
       description: parsed.data.description || null,
       events: [...new Set(parsed.data.events)],
     })

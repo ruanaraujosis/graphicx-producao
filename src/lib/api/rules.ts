@@ -82,28 +82,38 @@ export function signWebhook(secret: string, timestamp: number, body: string) {
   return `t=${timestamp},v1=${v1}`;
 }
 
-/** Endereço de webhook aceito: https, sem endereços locais. */
-export function webhookUrlProblem(raw: string): string | null {
+// Mesma regra de private.webhook_url_ok (migration 20261219000000): só nomes de domínio
+// com terminação alfabética (nenhum IP, em nenhuma notação) e nada de endereços locais
+// ou de DNS curinga que apontam para qualquer IP. A resolução do DNS é conferida na entrega.
+const WEBHOOK_HOST = /^([a-z0-9-]+\.)+([a-z]{2,63}|xn--[a-z0-9-]+)$/;
+const WEBHOOK_BLOCKED =
+  /(^|\.)(localhost|local|internal|nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|traefik\.me|1u\.ms)$/;
+
+/**
+ * Endereço de webhook aceito: https, domínio público. Devolve o endereço normalizado
+ * (o que vai para o banco) ou o motivo da recusa.
+ */
+export function parseWebhookUrl(raw: string): { url: string } | { error: string } {
   let url: URL;
   try {
     url = new URL(raw.trim());
   } catch {
-    return "Informe um endereço válido, começando com https://.";
+    return { error: "Informe um endereço válido, começando com https://." };
   }
-  if (url.protocol !== "https:") return "O endereço precisa começar com https://.";
-  if (url.username || url.password) return "Não coloque usuário e senha no endereço.";
+  if (url.protocol !== "https:") return { error: "O endereço precisa começar com https://." };
+  if (url.username || url.password) return { error: "Não coloque usuário e senha no endereço." };
   const host = url.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    /^\[?[0-9a-f:.]+\]?$/.test(host)
-  ) {
-    return "Use um domínio público (endereços IP e locais não são aceitos).";
+  if (!WEBHOOK_HOST.test(host) || WEBHOOK_BLOCKED.test(host)) {
+    return { error: "Use um domínio público (endereços IP e locais não são aceitos)." };
   }
-  if (raw.trim().length > 500) return "Endereço muito longo.";
-  return null;
+  if (url.href.length > 500) return { error: "Endereço muito longo." };
+  return { url: url.href };
+}
+
+/** Motivo da recusa do endereço de webhook, ou null se aceito. */
+export function webhookUrlProblem(raw: string): string | null {
+  const r = parseWebhookUrl(raw);
+  return "error" in r ? r.error : null;
 }
 
 /** Corpo do POST /api/v1/pedidos. */

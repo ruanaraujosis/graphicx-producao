@@ -27,12 +27,11 @@ export default function EstoqueLayout({ children }: LayoutProps<"/estoque">) {
 async function Actions() {
   const { membership } = await requireOrg("estoque.ver");
   const canMove = can(membership.permissions, "estoque.gerenciar");
-  const canConsume = can(membership.permissions, ["estoque.gerenciar", "pedidos.gerenciar"]);
-  if (!canMove && !canConsume) return null;
+  if (!canMove) return null;
   const { items, consumable } = await stockDialogOptions(membership.organizationId);
   return (
     <>
-      {canConsume && <ConsumeDialog variants={consumable} />}
+      {canMove && <ConsumeDialog variants={consumable} />}
       {canMove && <InventoryDialog items={items} />}
       {canMove && <MovementDialog items={items} />}
     </>
