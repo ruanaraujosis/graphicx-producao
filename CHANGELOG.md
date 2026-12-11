@@ -10,6 +10,10 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ### Adicionado
 
+- **Agentes revisores (desenvolvimento):** `revisor-seguranca`, `caca-falhas-silenciosas` e `revisor-next` em `.claude/agents/`, adaptados do projeto aberto ECC (licença MIT) às regras do graphicX, ao lado do `revisor-banco`.
+
+### Adicionado
+
 - **Checagem das migrations (desenvolvimento):** `npm run db:checar` confere as regras do banco antes do push: delimitador `$$` quebrado, tabela nova sem RLS, políticas, auditoria, `organization_id` ou `revoke ... from anon`, função `security definer` sem `search_path` fixo ou executável por qualquer um, valor de enum criado e usado na mesma migration, `grant all` para anon e tabela sem teste pgTAP. Roda no CI (teste que confere todas as migrations) e como hook do Claude Code ao gravar uma migration. Inclui o agente `revisor-banco` (`.claude/agents/`), que revisa o diff com o checklist de segurança e multi-empresa do projeto. Ideia adaptada do revisor de banco do projeto aberto ECC (licença MIT), com as regras do graphicX.
 
 ## [1.8.0] - 2026-12-10
