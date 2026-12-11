@@ -32,16 +32,32 @@ export async function GET(request: NextRequest) {
   if (!code || !Number.isInteger(shopId) || shopId <= 0) return fail("autorizacao");
 
   const db = admin();
-  const { data: existing } = await db
+  const { data: existing, error: existingError } = await db
     .from("marketplace_shops")
     .select("id, organization_id")
     .eq("marketplace", "shopee")
     .eq("external_shop_id", String(shopId))
     .maybeSingle();
+  if (existingError) return fail("salvar");
   if (existing && existing.organization_id !== membership.organizationId)
     return fail("outra-grafica");
 
+  // Primeiro a Shopee confirma o código (prova de que a loja autorizou esta gráfica);
+  // só então a loja é gravada. Antes, qualquer shop_id na URL "ocupava" a loja.
+  let tokens: Awaited<ReturnType<typeof exchangeCode>>;
+  try {
+    tokens = await exchangeCode(
+      config,
+      code,
+      shopId,
+      existing ? { onLog: logger(existing) } : undefined,
+    );
+  } catch {
+    return fail("autorizacao");
+  }
+
   let shopRowId = existing?.id;
+  const createdNow = !shopRowId;
   if (!shopRowId) {
     // Gravado com a sessão de quem conectou: o RLS confere a permissão e a auditoria registra o autor.
     const supabase = await createClient();
@@ -54,45 +70,52 @@ export async function GET(request: NextRequest) {
       })
       .select("id")
       .single();
+    // 23505: outra gráfica conectou a mesma loja ao mesmo tempo.
+    if (error?.code === "23505") return fail("outra-grafica");
     if (error || !created) return fail("salvar");
     shopRowId = created.id;
   }
   const shopRef = { id: shopRowId, organization_id: membership.organizationId };
 
-  try {
-    const tokens = await exchangeCode(config, code, shopId, { onLog: logger(shopRef) });
-    const { error } = await db.rpc("marketplace_save_tokens", {
-      p_shop: shopRowId,
-      p_access: tokens.accessToken,
-      p_refresh: tokens.refreshToken,
-      p_access_expires: tokens.accessExpiresAt.toISOString(),
-      p_refresh_expires: tokens.refreshExpiresAt.toISOString(),
-    });
-    if (error) return fail("salvar");
-    const info = await getShopInfo(
-      config,
-      { shopId, accessToken: tokens.accessToken },
-      { onLog: logger(shopRef) },
-    ).catch(() => null);
-    if (info) {
-      await db
-        .from("marketplace_shops")
-        .update({ name: info.name, region: info.region })
-        .eq("id", shopRowId);
+  const { error: saveError } = await db.rpc("marketplace_save_tokens", {
+    p_shop: shopRowId,
+    p_access: tokens.accessToken,
+    p_refresh: tokens.refreshToken,
+    p_access_expires: tokens.accessExpiresAt.toISOString(),
+    p_refresh_expires: tokens.refreshExpiresAt.toISOString(),
+  });
+  if (saveError) {
+    // Sem tokens a loja não funciona: desfaz a que acabou de ser criada.
+    if (createdNow) {
+      const { error } = await db.from("marketplace_shops").delete().eq("id", shopRowId);
+      if (error) console.error("[shopee] loja sem tokens não removida", error.message);
     }
-    // Primeiras tarefas: trazer os anúncios e os pedidos recentes.
-    await db.rpc("marketplace_enqueue", {
+    return fail("salvar");
+  }
+
+  const info = await getShopInfo(
+    config,
+    { shopId, accessToken: tokens.accessToken },
+    { onLog: logger(shopRef) },
+  ).catch(() => null);
+  if (info) {
+    const { error } = await db
+      .from("marketplace_shops")
+      .update({ name: info.name, region: info.region })
+      .eq("id", shopRowId);
+    if (error) console.error("[shopee] nome da loja não gravado", error.message);
+  }
+  // Primeiras tarefas: trazer os anúncios e os pedidos recentes.
+  for (const [kind, dedupe] of [
+    ["listings.import", "listings.import"],
+    ["orders.reconcile", "reconcile"],
+  ] as const) {
+    const { error } = await db.rpc("marketplace_enqueue", {
       p_shop: shopRowId,
-      p_kind: "listings.import",
-      p_dedupe: "listings.import",
+      p_kind: kind,
+      p_dedupe: dedupe,
     });
-    await db.rpc("marketplace_enqueue", {
-      p_shop: shopRowId,
-      p_kind: "orders.reconcile",
-      p_dedupe: "reconcile",
-    });
-  } catch {
-    return fail("autorizacao");
+    if (error) console.error("[shopee] primeira tarefa não enfileirada", kind, error.message);
   }
 
   back.searchParams.set("conectada", "1");

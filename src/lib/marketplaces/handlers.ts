@@ -49,6 +49,36 @@ export class PermanentError extends Error {}
 
 type Job = Database["public"]["Tables"]["marketplace_jobs"]["Row"];
 
+type DbError = { message: string } | null;
+
+/** Resultado do Supabase (que não lança): erro vira exceção, e a fila tenta de novo. */
+function must<T>(r: { data: T; error: DbError }, what: string): T {
+  if (r.error) throw new Error(`${what}: ${r.error.message}`);
+  return r.data;
+}
+
+/**
+ * Gravação local depois de uma ação que JÁ foi feita na Shopee (anúncio criado, mensagem
+ * enviada, resposta publicada). Lançar erro faria a fila repetir a ação e duplicá-la; por
+ * isso tenta duas vezes e, se ainda falhar, só registra no log.
+ */
+async function recordAfterShopee(
+  what: string,
+  context: Record<string, unknown>,
+  write: () => PromiseLike<{ error: DbError }>,
+) {
+  let error: DbError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    ({ error } = await write());
+    if (!error) return true;
+  }
+  console.error(`[marketplace] ${what}: ação feita na Shopee, mas não gravada`, {
+    ...context,
+    error: error?.message,
+  });
+  return false;
+}
+
 /** Tarefa da fila: recebe a loja e o payload; lança erro para tentar de novo. */
 export type JobHandler = (ctx: { job: Job; shop: ShopRow }) => Promise<void>;
 
@@ -124,10 +154,13 @@ async function markListing(
   id: string,
   fields: Database["public"]["Tables"]["marketplace_listings"]["Update"],
 ) {
-  await admin()
-    .from("marketplace_listings")
-    .update({ ...fields, last_synced_at: new Date().toISOString() })
-    .eq("id", id);
+  must(
+    await admin()
+      .from("marketplace_listings")
+      .update({ ...fields, last_synced_at: new Date().toISOString() })
+      .eq("id", id),
+    `Anúncio ${id}`,
+  );
 }
 
 /** Erro de um anúncio não para os outros; token inválido para tudo (a fila tenta de novo). */
@@ -392,10 +425,16 @@ export const handlers: Record<string, JobHandler> = {
           },
           { onLog },
         );
-        await db
-          .from("marketplace_publications")
-          .update({ external_item_id: String(itemId) })
-          .eq("id", pub.id);
+        const createdId = itemId;
+        await recordAfterShopee(
+          "Publicação (código do anúncio)",
+          { publicationId: pub.id, itemId: createdId },
+          () =>
+            db
+              .from("marketplace_publications")
+              .update({ external_item_id: String(createdId) })
+              .eq("id", pub.id),
+        );
       }
 
       const links =
@@ -426,18 +465,27 @@ export const handlers: Record<string, JobHandler> = {
       );
       if (listErr) throw new Error(`Vínculos: ${listErr.message}`);
 
-      await db
-        .from("marketplace_publications")
-        .update({ status: "publicado", published_at: now, error: null })
-        .eq("id", pub.id);
+      must(
+        await db
+          .from("marketplace_publications")
+          .update({ status: "publicado", published_at: now, error: null })
+          .eq("id", pub.id),
+        "Publicação",
+      );
     } catch (e) {
-      await db
+      const { error: markErr } = await db
         .from("marketplace_publications")
         .update({
           status: "erro",
           error: (e instanceof Error ? e.message : "Erro ao publicar.").slice(0, 1000),
         })
         .eq("id", pub.id);
+      // Mantém o erro original (é ele que a fila registra); a falha ao gravar vai para o log.
+      if (markErr)
+        console.error("[marketplace] Publicação: não foi possível gravar o erro", {
+          publicationId: pub.id,
+          error: markErr.message,
+        });
       throw e;
     }
   },
@@ -505,23 +553,29 @@ export const handlers: Record<string, JobHandler> = {
       throw e;
     }
     const tracking = await getTrackingNumber(config, creds, ref, { onLog }).catch(() => null);
-    await admin()
-      .from("orders")
-      .update({
-        shipment_arranged_at: new Date().toISOString(),
-        external_status: "PROCESSED",
-        ...(tracking ? { tracking_code: tracking.slice(0, 60) } : {}),
-      })
-      .eq("id", order.id);
+    must(
+      await admin()
+        .from("orders")
+        .update({
+          shipment_arranged_at: new Date().toISOString(),
+          external_status: "PROCESSED",
+          ...(tracking ? { tracking_code: tracking.slice(0, 60) } : {}),
+        })
+        .eq("id", order.id),
+      `Envio do pedido ${order.external_id}`,
+    );
     // O rastreio às vezes demora alguns minutos para sair.
     if (!tracking) {
-      await admin().rpc("marketplace_enqueue", {
-        p_shop: shop.id,
-        p_kind: "shipment.tracking",
-        p_payload: { order_id: order.id },
-        p_dedupe: `tracking:${order.id}`,
-        p_run_after: new Date(Date.now() + 2 * 60_000).toISOString(),
-      });
+      must(
+        await admin().rpc("marketplace_enqueue", {
+          p_shop: shop.id,
+          p_kind: "shipment.tracking",
+          p_payload: { order_id: order.id },
+          p_dedupe: `tracking:${order.id}`,
+          p_run_after: new Date(Date.now() + 2 * 60_000).toISOString(),
+        }),
+        `Rastreio do pedido ${order.external_id}`,
+      );
     }
   },
 
@@ -564,10 +618,13 @@ export const handlers: Record<string, JobHandler> = {
       if (retry) throw e;
       throw await fail(`A Shopee recusou a nota: ${e.message}`);
     }
-    await db
-      .from("order_invoices")
-      .update({ status: "enviada", sent_at: new Date().toISOString(), error: null })
-      .eq("id", invoice.id);
+    must(
+      await db
+        .from("order_invoices")
+        .update({ status: "enviada", sent_at: new Date().toISOString(), error: null })
+        .eq("id", invoice.id),
+      `Nota do pedido ${order.external_id}`,
+    );
   },
 
   // Busca o código de rastreio (tenta de novo com espera crescente até sair).
@@ -581,10 +638,13 @@ export const handlers: Record<string, JobHandler> = {
       { onLog: logger(shop) },
     );
     if (!tracking) throw new Error("A Shopee ainda não gerou o código de rastreio.");
-    await admin()
-      .from("orders")
-      .update({ tracking_code: tracking.slice(0, 60) })
-      .eq("id", order.id);
+    must(
+      await admin()
+        .from("orders")
+        .update({ tracking_code: tracking.slice(0, 60) })
+        .eq("id", order.id),
+      `Rastreio do pedido ${order.external_id}`,
+    );
   },
 
   // Mensagem automática no chat após a compra, com o link para enviar a arte.
@@ -633,14 +693,19 @@ export const handlers: Record<string, JobHandler> = {
       }
       throw e;
     }
-    await db.from("orders").update({ chat_sent_at: new Date().toISOString() }).eq("id", order.id);
-    await db.from("order_events").insert({
-      organization_id: order.organization_id,
-      order_id: order.id,
-      type: "link_arte",
-      message: "Link da arte enviado ao comprador pelo chat da Shopee.",
-      actor_label: "Shopee",
-    });
+    const sentAt = new Date().toISOString();
+    await recordAfterShopee("Chat (envio da mensagem)", { orderId: order.id }, () =>
+      db.from("orders").update({ chat_sent_at: sentAt }).eq("id", order.id),
+    );
+    await recordAfterShopee("Chat (histórico do pedido)", { orderId: order.id }, () =>
+      db.from("order_events").insert({
+        organization_id: order.organization_id,
+        order_id: order.id,
+        type: "link_arte",
+        message: "Link da arte enviado ao comprador pelo chat da Shopee.",
+        actor_label: "Shopee",
+      }),
+    );
   },
 
   // Impulsiona até 5 anúncios da lista de prioridade (rodízio a cada 4 h).
@@ -678,18 +743,24 @@ export const handlers: Record<string, JobHandler> = {
       const failed = await boostItems(config, creds, chosen, { onLog });
       for (const itemId of chosen) {
         const reason = failed.get(itemId);
-        await db
-          .from("marketplace_boost_items")
-          .update(
-            reason
-              ? { last_error: reason.slice(0, 500) }
-              : { last_boosted_at: now, last_error: null },
-          )
-          .eq("shop_id", shop.id)
-          .eq("external_item_id", itemId);
+        must(
+          await db
+            .from("marketplace_boost_items")
+            .update(
+              reason
+                ? { last_error: reason.slice(0, 500) }
+                : { last_boosted_at: now, last_error: null },
+            )
+            .eq("shop_id", shop.id)
+            .eq("external_item_id", itemId),
+          `Impulsionamento do anúncio ${itemId}`,
+        );
       }
     }
-    await db.from("marketplace_shops").update({ last_boost_at: now }).eq("id", shop.id);
+    must(
+      await db.from("marketplace_shops").update({ last_boost_at: now }).eq("id", shop.id),
+      "Impulsionamento",
+    );
   },
 
   // Traz as avaliações novas; 4–5★ respondidas sozinhas, 1–3★ ficam com sugestão.
@@ -699,14 +770,14 @@ export const handlers: Record<string, JobHandler> = {
       onLog: logger(shop),
     });
     const ids = comments.map((c) => String(c.comment_id));
-    const [{ data: known }, { data: templates }, { data: listings }] = await Promise.all([
+    const [knownRes, templatesRes, listingsRes] = await Promise.all([
       ids.length
         ? db
             .from("marketplace_reviews")
             .select("external_comment_id")
             .eq("shop_id", shop.id)
             .in("external_comment_id", ids)
-        : Promise.resolve({ data: [] as { external_comment_id: string }[] }),
+        : Promise.resolve({ data: [] as { external_comment_id: string }[], error: null }),
       db
         .from("marketplace_reply_templates")
         .select("min_stars, max_stars, body")
@@ -714,6 +785,10 @@ export const handlers: Record<string, JobHandler> = {
         .eq("active", true),
       db.from("marketplace_listings").select("external_item_id, title").eq("shop_id", shop.id),
     ]);
+    // Sem saber o que já existe (ou os modelos), a importação duplicaria ou responderia errado.
+    const known = must(knownRes, "ler avaliações já importadas");
+    const templates = must(templatesRes, "ler modelos de resposta");
+    const listings = must(listingsRes, "ler anúncios");
     const seen = new Set((known ?? []).map((k) => k.external_comment_id));
     const titles = new Map((listings ?? []).map((l) => [l.external_item_id, l.title]));
     const loja = shop.review_signature || shop.name || "nossa loja";
@@ -737,32 +812,49 @@ export const handlers: Record<string, JobHandler> = {
           },
           seed: commentId,
         });
-      const { data: row } = await db
-        .from("marketplace_reviews")
-        .insert({
-          organization_id: shop.organization_id,
-          shop_id: shop.id,
-          external_comment_id: commentId,
-          external_item_id: itemId,
-          item_title: itemId ? (titles.get(itemId) ?? null) : null,
-          rating,
-          comment: c.comment?.slice(0, 2000) ?? null,
-          buyer_name: c.buyer_username?.slice(0, 120) ?? null,
-          commented_at: c.create_time ? new Date(c.create_time * 1000).toISOString() : null,
-          reply_text: reply.slice(0, 500) || null,
-          status: already ? "respondida" : auto ? "enviando" : "pendente",
-          auto,
-          replied_at: already ? new Date().toISOString() : null,
-        })
-        .select("id")
-        .single();
-      if (row && auto) {
-        await db.rpc("marketplace_enqueue", {
+      // Erro aqui lança: a avaliação não foi gravada e a próxima tentativa a traz de novo.
+      const row = must(
+        await db
+          .from("marketplace_reviews")
+          .insert({
+            organization_id: shop.organization_id,
+            shop_id: shop.id,
+            external_comment_id: commentId,
+            external_item_id: itemId,
+            item_title: itemId ? (titles.get(itemId) ?? null) : null,
+            rating,
+            comment: c.comment?.slice(0, 2000) ?? null,
+            buyer_name: c.buyer_username?.slice(0, 120) ?? null,
+            commented_at: c.create_time ? new Date(c.create_time * 1000).toISOString() : null,
+            reply_text: reply.slice(0, 500) || null,
+            status: already ? "respondida" : auto ? "enviando" : "pendente",
+            auto,
+            replied_at: already ? new Date().toISOString() : null,
+          })
+          .select("id")
+          .single(),
+        `Avaliação ${commentId}`,
+      );
+      if (auto && row) {
+        const { error: queueErr } = await db.rpc("marketplace_enqueue", {
           p_shop: shop.id,
           p_kind: "reviews.reply",
           p_payload: { review_id: row.id },
           p_dedupe: `reply:${row.id}`,
         });
+        // A avaliação já está gravada (a próxima busca a pula): sem a tarefa, "enviando"
+        // ficaria preso. Marca erro para a equipe reenviar pela tela.
+        if (queueErr)
+          must(
+            await db
+              .from("marketplace_reviews")
+              .update({
+                status: "erro",
+                error: "Não foi possível enfileirar a resposta automática. Reenvie pela tela.",
+              })
+              .eq("id", row.id),
+            `Avaliação ${commentId} (fila: ${queueErr.message})`,
+          );
       }
     }
     await db
@@ -792,14 +884,23 @@ export const handlers: Record<string, JobHandler> = {
       { onLog: logger(shop) },
     );
     const reason = failed.get(review.external_comment_id);
-    await db
-      .from("marketplace_reviews")
-      .update(
-        reason
-          ? { status: "erro", error: reason.slice(0, 500) }
-          : { status: "respondida", replied_at: new Date().toISOString(), error: null },
-      )
-      .eq("id", review.id);
-    if (reason) throw new PermanentError(`Shopee recusou a resposta: ${reason}`);
+    if (reason) {
+      must(
+        await db
+          .from("marketplace_reviews")
+          .update({ status: "erro", error: reason.slice(0, 500) })
+          .eq("id", review.id),
+        "Avaliação",
+      );
+      throw new PermanentError(`Shopee recusou a resposta: ${reason}`);
+    }
+    // Resposta já publicada: repetir a tarefa responderia de novo.
+    const repliedAt = new Date().toISOString();
+    await recordAfterShopee("Avaliação (resposta enviada)", { reviewId: review.id }, () =>
+      db
+        .from("marketplace_reviews")
+        .update({ status: "respondida", replied_at: repliedAt, error: null })
+        .eq("id", review.id),
+    );
   },
 };

@@ -136,13 +136,31 @@ export async function savePublication(
   });
   if (problems.length) return { ok: false, error: problems[0] };
 
-  await db.from("marketplace_publications").update({ status: "na_fila", error: null }).eq("id", id);
-  await db.rpc("marketplace_enqueue", {
+  const { error: markErr } = await db
+    .from("marketplace_publications")
+    .update({ status: "na_fila", error: null })
+    .eq("id", id);
+  if (markErr) return { ok: false, error: "Não foi possível enfileirar a publicação." };
+  const { error: queueErr } = await db.rpc("marketplace_enqueue", {
     p_shop: shopId,
     p_kind: "listing.publish",
     p_payload: { publication_id: id },
     p_dedupe: `publish:${id}`,
   });
+  if (queueErr) {
+    // Sem tarefa na fila, "na_fila" travaria a publicação: volta ao estado anterior.
+    const { error: undoErr } = await db
+      .from("marketplace_publications")
+      .update({ status: current?.status ?? "rascunho" })
+      .eq("id", id);
+    if (undoErr)
+      console.error("[publicacao] não foi possível desfazer na_fila", {
+        id,
+        error: undoErr.message,
+      });
+    revalidatePath(`${page}/shopee/${shopId}`);
+    return { ok: false, error: "Não foi possível enfileirar a publicação. Tente de novo." };
+  }
   after(() => processJobs(5).catch(() => undefined));
   revalidatePath(page);
   revalidatePath(`${page}/shopee/${shopId}`);

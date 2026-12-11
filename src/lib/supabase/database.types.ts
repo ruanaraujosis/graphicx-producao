@@ -1508,6 +1508,7 @@ export type Database = {
           payload: Json;
           status: string;
           attempts: number;
+          claimed_at: string | null;
           run_after: string;
           response_status: number | null;
           last_error: string | null;
@@ -1522,6 +1523,7 @@ export type Database = {
           payload: Json;
           status?: string;
           attempts?: number;
+          claimed_at?: string | null;
           run_after?: string;
           response_status?: number | null;
           last_error?: string | null;
@@ -1536,6 +1538,7 @@ export type Database = {
           payload?: Json;
           status?: string;
           attempts?: number;
+          claimed_at?: string | null;
           run_after?: string;
           response_status?: number | null;
           last_error?: string | null;
@@ -3405,6 +3408,14 @@ export type Database = {
       }
       anonymize_customer: {
         Args: { p_customer: string }
+        Returns: undefined
+      }
+      marketplace_refresh_lock: {
+        Args: { p_shop: string }
+        Returns: boolean
+      }
+      marketplace_refresh_unlock: {
+        Args: { p_shop: string }
         Returns: undefined
       }
       marketplace_save_tokens: {

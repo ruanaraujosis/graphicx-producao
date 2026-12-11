@@ -27,19 +27,22 @@ async function ownShop(shopId: string) {
   return data ? { shop: data, supabase } : null;
 }
 
+/** Põe uma tarefa na fila e já começa a processar. Devolve false quando não conseguiu. */
 async function enqueue(
   shopId: string,
   kind: string,
   payload: Record<string, string> = {},
   dedupe = kind,
 ) {
-  await admin().rpc("marketplace_enqueue", {
+  const { error } = await admin().rpc("marketplace_enqueue", {
     p_shop: shopId,
     p_kind: kind,
     p_payload: payload,
     p_dedupe: dedupe,
   });
+  if (error) return false;
   after(() => processJobs(10).catch(() => undefined));
+  return true;
 }
 
 // -----------------------------------------------------------------------------
@@ -65,7 +68,14 @@ export async function saveMarketingSettings(shopId: string, input: unknown): Pro
   });
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível salvar." }) };
-  if (parsed.data.boost_enabled) await enqueue(shopId, "boost.run");
+  if (parsed.data.boost_enabled && !(await enqueue(shopId, "boost.run"))) {
+    revalidatePath(PAGE);
+    return {
+      ok: false,
+      error:
+        "Ajustes salvos, mas não foi possível enfileirar o impulsionamento. Salve de novo para tentar outra vez.",
+    };
+  }
   revalidatePath(PAGE);
   return { ok: true, message: "Ajustes de marketing salvos." };
 }
@@ -196,7 +206,28 @@ export async function sendReviewReply(reviewId: string, text: string): Promise<A
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível enviar." }) };
   if (!review) return { ok: false, error: "Esta avaliação já foi respondida ou ignorada." };
-  await enqueue(review.shop_id, "reviews.reply", { review_id: review.id }, `reply:${review.id}`);
+  if (
+    !(await enqueue(
+      review.shop_id,
+      "reviews.reply",
+      { review_id: review.id },
+      `reply:${review.id}`,
+    ))
+  ) {
+    // Sem tarefa na fila, "enviando" travaria a avaliação: deixa como erro para reenviar.
+    const message = "Não foi possível enfileirar a resposta. Tente de novo.";
+    const { error: undoErr } = await supabase
+      .from("marketplace_reviews")
+      .update({ status: "erro", error: message })
+      .eq("id", review.id);
+    if (undoErr)
+      console.error("[avaliacoes] não foi possível desfazer enviando", {
+        id: review.id,
+        error: undoErr.message,
+      });
+    revalidatePath(PAGE);
+    return { ok: false, error: message };
+  }
   revalidatePath(PAGE);
   return { ok: true, message: "Resposta enviada para a Shopee." };
 }
@@ -218,7 +249,11 @@ export async function ignoreReview(reviewId: string): Promise<ActionResult> {
 export async function syncReviewsNow(shopId: string): Promise<ActionResult> {
   const owned = await ownShop(shopId);
   if (!owned) return { ok: false, error: "Loja não encontrada." };
-  await enqueue(shopId, "reviews.import");
+  if (!(await enqueue(shopId, "reviews.import")))
+    return {
+      ok: false,
+      error: "Não foi possível enfileirar a busca de avaliações. Tente de novo.",
+    };
   return { ok: true, message: "Buscando avaliações novas. Atualize em instantes." };
 }
 

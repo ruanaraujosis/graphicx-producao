@@ -36,11 +36,16 @@ export default function PublicarPage({ params }: Props) {
 async function refreshCategoriesIfStale(shopId: string, oldestUpdatedAt: string | null) {
   const oldest = oldestUpdatedAt ? new Date(oldestUpdatedAt).getTime() : 0;
   if (Date.now() - oldest <= CATEGORIES_MAX_AGE_MS) return;
-  await admin().rpc("marketplace_enqueue", {
+  const { error } = await admin().rpc("marketplace_enqueue", {
     p_shop: shopId,
     p_kind: "categories.sync",
     p_dedupe: "categories.sync",
   });
+  if (error)
+    console.error("[categorias] não foi possível enfileirar a atualização", {
+      shopId,
+      error: error.message,
+    });
 }
 
 async function Publicar({ params }: { params: Props["params"] }) {
