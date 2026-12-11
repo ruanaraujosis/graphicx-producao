@@ -6,6 +6,7 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ### Corrigido
 
+- **Permissões do banco:** a função antiga da venda rápida, que a tela de venda substituiu, foi removida. A baixa de insumos pela ficha técnica passa a exigir permissão de estoque. O SuperAdmin vê na auditoria só o que é da plataforma. Visitas ao link de arte deixaram de gerar linhas de auditoria. O endereço de webhook também é conferido no banco.
 - **Auditoria do link da proposta:** cada visita do cliente ao link (inclusive robôs de pré-visualização do WhatsApp) gravava uma linha na auditoria. Agora o link só é auditado quando é criado, revogado, muda de prazo ou é excluído.
 
 ### Adicionado

@@ -41,9 +41,9 @@ export async function registerMovement(raw: Record<string, unknown>): Promise<Ac
   return { ok: true, message: "Movimentação lançada." };
 }
 
-/** Baixa pela ficha técnica: consome os insumos de N unidades (venda de balcão, produção). */
+/** Baixa pela ficha técnica: consome os insumos de N unidades (lançamento avulso do estoque). */
 export async function consumeByBom(raw: Record<string, unknown>): Promise<ActionResult> {
-  await requireOrg(["estoque.gerenciar", "pedidos.gerenciar"]);
+  await requireOrg("estoque.gerenciar");
   const parsed = consumeSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 

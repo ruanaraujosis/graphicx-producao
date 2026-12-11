@@ -3627,10 +3627,6 @@ export type Database = {
         };
         Returns: string;
       };
-      quick_sale: {
-        Args: { p_org: string; p_fields: Json; p_items: Json; p_paid?: boolean };
-        Returns: string;
-      };
       rate_limit_blocked: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
