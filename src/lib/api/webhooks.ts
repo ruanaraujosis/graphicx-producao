@@ -1,8 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { postWebhook } from "./deliver";
 import { signWebhook } from "./rules";
 
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 8_000;
 
 /**
  * Entrega um lote de avisos. Sucesso = resposta 2xx; o resto volta para a fila
@@ -20,37 +21,26 @@ export async function processWebhooks(limit = 20) {
     (batch ?? []).map(async (delivery) => {
       const body = JSON.stringify(delivery.payload);
       const timestamp = Math.floor(Date.now() / 1000);
-      let status: number | undefined;
-      let problem: string | undefined;
-      try {
-        const response = await fetch(delivery.url, {
-          method: "POST",
-          redirect: "manual",
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-          headers: {
-            "Content-Type": "application/json",
-            "User-Agent": "graphicX-Webhooks/1",
-            "X-GraphicX-Event": delivery.event,
-            "X-GraphicX-Delivery": delivery.event_id,
-            "X-GraphicX-Signature": signWebhook(delivery.secret, timestamp, body),
-          },
-          body,
-        });
-        status = response.status;
-        if (!response.ok) problem = `O destino respondeu ${response.status}.`;
-        await response.body?.cancel();
-      } catch (e) {
-        problem =
-          e instanceof Error && e.name === "TimeoutError"
-            ? "O destino não respondeu em 10 s."
-            : "Não foi possível conectar ao destino.";
-      }
-      await db.rpc("webhook_finish", {
+      const { status, problem } = await postWebhook(
+        delivery.url,
+        {
+          "Content-Type": "application/json",
+          "User-Agent": "graphicX-Webhooks/1",
+          "X-GraphicX-Event": delivery.event,
+          "X-GraphicX-Delivery": delivery.event_id,
+          "X-GraphicX-Signature": signWebhook(delivery.secret, timestamp, body),
+        },
+        body,
+        TIMEOUT_MS,
+      );
+      const { error: finishError } = await db.rpc("webhook_finish", {
         p_id: delivery.id,
         p_ok: !problem,
         p_status: status,
         p_error: problem,
       });
+      // Sem gravar o resultado, a entrega fica "processando" e o claim a solta em 10 min.
+      if (finishError) console.error("[webhooks] webhook_finish falhou", finishError.message);
       if (problem) failed++;
       else sent++;
     }),

@@ -36,20 +36,25 @@ export async function arrangeShipments(orderIds: string[]): Promise<ActionResult
     return { ok: false, error: "Nenhum dos pedidos está aguardando envio na Shopee." };
 
   const db = admin();
+  let failed = 0;
   for (const o of ready) {
-    await db.rpc("marketplace_enqueue", {
+    const { error } = await db.rpc("marketplace_enqueue", {
       p_shop: o.shop_id!,
       p_kind: "shipment.arrange",
       p_payload: { order_id: o.id },
       p_dedupe: `arrange:${o.id}`,
     });
+    if (error) failed++;
   }
+  const queued = ready.length - failed;
+  if (!queued)
+    return { ok: false, error: "Não foi possível enfileirar o envio dos pedidos. Tente de novo." };
   after(() => processJobs(20).catch(() => undefined));
   revalidatePath("/expedicao");
   const skipped = ids.length - ready.length;
   return {
     ok: true,
-    message: `Organizando o envio de ${ready.length} pedido(s).${skipped ? ` ${skipped} ignorado(s) (já organizados ou fora da Shopee).` : ""} Atualize em instantes.`,
+    message: `Organizando o envio de ${queued} pedido(s).${skipped ? ` ${skipped} ignorado(s) (já organizados ou fora da Shopee).` : ""}${failed ? ` Não foi possível enfileirar ${failed} pedido(s); tente de novo.` : ""} Atualize em instantes.`,
   };
 }
 

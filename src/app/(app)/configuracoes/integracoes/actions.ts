@@ -33,9 +33,14 @@ export async function saveShopSettings(id: string, input: unknown): Promise<Acti
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível salvar." }) };
   // Margem ou envio de preços mudou: confere estoque e preço de todos os anúncios.
-  await enqueue(id, "stock.push_all");
-  await enqueue(id, "price.push_all");
+  const queued = (await enqueue(id, "stock.push_all")) && (await enqueue(id, "price.push_all"));
   revalidatePath(PAGE);
+  if (!queued)
+    return {
+      ok: false,
+      error:
+        "Loja atualizada, mas não foi possível enfileirar o envio de estoque e preços. Use “Enviar estoque e preços” nos anúncios.",
+    };
   return { ok: true, message: "Loja atualizada." };
 }
 
@@ -79,10 +84,19 @@ export async function retryFailedJobs(shopId: string): Promise<ActionResult> {
   return { ok: true, message: `${count ?? 0} tarefa(s) voltaram para a fila.` };
 }
 
-/** Põe uma tarefa na fila e já começa a processar (sem esperar o relógio). */
+/**
+ * Põe uma tarefa na fila e já começa a processar (sem esperar o relógio).
+ * Devolve false quando não conseguiu enfileirar.
+ */
 async function enqueue(shopId: string, kind: string) {
-  await admin().rpc("marketplace_enqueue", { p_shop: shopId, p_kind: kind, p_dedupe: kind });
+  const { error } = await admin().rpc("marketplace_enqueue", {
+    p_shop: shopId,
+    p_kind: kind,
+    p_dedupe: kind,
+  });
+  if (error) return false;
   after(() => processJobs(10).catch(() => undefined));
+  return true;
 }
 
 /** Confere pela sessão (RLS) que a loja é da gráfica ativa. */
@@ -101,7 +115,8 @@ export async function importListings(shopId: string): Promise<ActionResult> {
   const { membership } = await requireOrg("configuracoes.gerenciar");
   if (!(await ownShop(shopId, membership.organizationId)))
     return { ok: false, error: "Loja não encontrada." };
-  await enqueue(shopId, "listings.import");
+  if (!(await enqueue(shopId, "listings.import")))
+    return { ok: false, error: "Não foi possível enfileirar a importação. Tente de novo." };
   return { ok: true, message: "Importação iniciada. Atualize a página em alguns instantes." };
 }
 
@@ -109,8 +124,13 @@ export async function pushStockNow(shopId: string): Promise<ActionResult> {
   const { membership } = await requireOrg("configuracoes.gerenciar");
   if (!(await ownShop(shopId, membership.organizationId)))
     return { ok: false, error: "Loja não encontrada." };
-  await enqueue(shopId, "stock.push_all");
-  await enqueue(shopId, "price.push_all");
+  const queued =
+    (await enqueue(shopId, "stock.push_all")) && (await enqueue(shopId, "price.push_all"));
+  if (!queued)
+    return {
+      ok: false,
+      error: "Não foi possível enfileirar o envio de estoque e preços. Tente de novo.",
+    };
   return { ok: true, message: "Envio de estoque e preços iniciado." };
 }
 

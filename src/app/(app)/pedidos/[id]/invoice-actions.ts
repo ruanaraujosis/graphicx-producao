@@ -102,12 +102,27 @@ export async function attachInvoice(orderId: string, form: FormData): Promise<Ac
     await supabase.storage.from(BUCKET).remove([current.storage_path]);
 
   // Fila da integração (mesmo caminho do organizar envio): repete se a Shopee falhar.
-  await admin().rpc("marketplace_enqueue", {
+  const { error: queueErr } = await admin().rpc("marketplace_enqueue", {
     p_shop: order.shop_id,
     p_kind: "invoice.upload",
     p_payload: { order_id: order.id },
     p_dedupe: `invoice:${order.id}`,
   });
+  if (queueErr) {
+    // Sem tarefa na fila, "enviando" travaria a nota: marca erro para anexar de novo.
+    const message = "Não foi possível enfileirar o envio da nota à Shopee. Anexe de novo.";
+    const { error: undoErr } = await supabase
+      .from("order_invoices")
+      .update({ status: "erro", error: message })
+      .eq("order_id", order.id);
+    if (undoErr)
+      console.error("[nota] não foi possível desfazer enviando", {
+        orderId: order.id,
+        error: undoErr.message,
+      });
+    revalidatePath(`/pedidos/${order.id}`);
+    return { ok: false, error: message };
+  }
   after(() => processJobs(10).catch(() => undefined));
   revalidatePath(`/pedidos/${order.id}`);
 
