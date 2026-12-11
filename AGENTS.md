@@ -21,7 +21,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - A chave secreta (`createAdminClient`) só depois de autorizar, e só para o que o RLS não cobre (contas no Auth). Contas que participam de mais de uma gráfica não podem ser alteradas pelo admin de uma delas (`exclusiveMembers`).
 - Com Cache Components, leitura de sessão/cookies fica dentro de `<Suspense>`; a moldura da página continua estática.
 - Banco só muda por migration em `supabase/migrations/` (`npm run db:new <nome>`). Tabelas críticas recebem o trigger `private.audit_row_change()`.
-- Migration nova: `npm run db:checar` (também roda como hook ao gravar e no `npm test`). Antes do PR que mexe em banco, rota pública ou chave secreta, chame o agente `revisor-banco`. Dispensar uma regra exige motivo na migration: `-- checar: sem-<regra> <tabela>: <motivo>`.
+- Migration nova: `npm run db:checar` (também roda como hook ao gravar e no `npm test`). Agentes revisores em `.claude/agents/` (só leitura): `revisor-banco` (migrations e RPCs), `revisor-seguranca` (autorização, rotas públicas, integrações), `caca-falhas-silenciosas` (erros engolidos, fail-open) e `revisor-next` (telas, tema, celular). Antes do PR que mexe em banco, rota pública ou chave secreta, chame o `revisor-banco` e o `revisor-seguranca`. Dispensar uma regra exige motivo na migration: `-- checar: sem-<regra> <tabela>: <motivo>`.
 - Commits em Conventional Commits, em português. Branches `feat/*`, `fix/*`, `chore/*` saem de `develop`.
 - Antes de abrir PR: `npm run format && npm run lint && npm run typecheck && npm test && npm run build`.
 
