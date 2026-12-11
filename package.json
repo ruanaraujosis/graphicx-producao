@@ -16,6 +16,7 @@
     "db:types": "supabase gen types typescript --linked --schema public > src/lib/supabase/database.types.ts",
     "db:push": "supabase db push",
     "db:new": "supabase migration new",
+    "db:checar": "node scripts/checar-migrations.mjs",
     "plataforma:iniciar": "tsx --env-file=.env.local scripts/iniciar-plataforma.ts",
     "plataforma:iniciar:producao": "tsx --env-file=.env.producao.local scripts/iniciar-plataforma.ts",
     "plataforma:superadmin:producao": "tsx --env-file=.env.producao.local scripts/iniciar-plataforma.ts --so-superadmin",
