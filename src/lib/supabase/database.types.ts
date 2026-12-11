@@ -1069,6 +1069,9 @@ export type Database = {
           tracking_code: string | null;
           external_id: string | null;
           cancel_reason: string | null;
+          quote_valid_until: string | null;
+          quote_terms: string | null;
+          quote_sent_at: string | null;
           status_changed_at: string;
           approved_at: string | null;
           shipped_at: string | null;
@@ -1118,6 +1121,9 @@ export type Database = {
           tracking_code?: string | null;
           external_id?: string | null;
           cancel_reason?: string | null;
+          quote_valid_until?: string | null;
+          quote_terms?: string | null;
+          quote_sent_at?: string | null;
           status_changed_at?: string;
           approved_at?: string | null;
           shipped_at?: string | null;
@@ -1167,6 +1173,9 @@ export type Database = {
           tracking_code?: string | null;
           external_id?: string | null;
           cancel_reason?: string | null;
+          quote_valid_until?: string | null;
+          quote_terms?: string | null;
+          quote_sent_at?: string | null;
           status_changed_at?: string;
           approved_at?: string | null;
           shipped_at?: string | null;
@@ -1650,6 +1659,9 @@ export type Database = {
           print_code: string;
           print_product_images: boolean;
           print_item_order: string;
+          quote_validity_days: number;
+          quote_terms: string | null;
+          quote_price_display: string;
           updated_by: string | null;
           created_at: string;
           updated_at: string;
@@ -1666,6 +1678,9 @@ export type Database = {
           print_code?: string;
           print_product_images?: boolean;
           print_item_order?: string;
+          quote_validity_days?: number;
+          quote_terms?: string | null;
+          quote_price_display?: string;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -1682,6 +1697,9 @@ export type Database = {
           print_code?: string;
           print_product_images?: boolean;
           print_item_order?: string;
+          quote_validity_days?: number;
+          quote_terms?: string | null;
+          quote_price_display?: string;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -2091,6 +2109,182 @@ export type Database = {
             columns: ["version_id"];
             isOneToOne: false;
             referencedRelation: "art_versions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      quote_versions: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          version: number;
+          snapshot: Json;
+          total: number;
+          valid_until: string;
+          fingerprint: string;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          version: number;
+          snapshot: Json;
+          total: number;
+          valid_until: string;
+          fingerprint: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          version?: number;
+          snapshot?: Json;
+          total?: number;
+          valid_until?: string;
+          fingerprint?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quote_versions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quote_versions_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      quote_links: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          version_id: string;
+          token: string;
+          expires_at: string;
+          revoked_at: string | null;
+          last_access_at: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          version_id: string;
+          token?: string;
+          expires_at: string;
+          revoked_at?: string | null;
+          last_access_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          version_id?: string;
+          token?: string;
+          expires_at?: string;
+          revoked_at?: string | null;
+          last_access_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quote_links_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quote_links_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quote_links_version_id_fkey";
+            columns: ["version_id"];
+            isOneToOne: false;
+            referencedRelation: "quote_versions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      quote_responses: {
+        Row: {
+          id: string;
+          organization_id: string;
+          order_id: string;
+          version_id: string;
+          decision: string;
+          comment: string | null;
+          responder_name: string;
+          ip: unknown | null;
+          user_agent: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          order_id: string;
+          version_id: string;
+          decision: string;
+          comment?: string | null;
+          responder_name: string;
+          ip?: unknown | null;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          order_id?: string;
+          version_id?: string;
+          decision?: string;
+          comment?: string | null;
+          responder_name?: string;
+          ip?: unknown | null;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "quote_responses_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quote_responses_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "quote_responses_version_id_fkey";
+            columns: ["version_id"];
+            isOneToOne: false;
+            referencedRelation: "quote_versions";
             referencedColumns: ["id"];
           },
         ];
@@ -3450,6 +3644,20 @@ export type Database = {
         Returns: boolean;
       };
       art_link_state: { Args: { p_token: string }; Returns: Json };
+      send_quote: { Args: { p_order: string }; Returns: Json };
+      quote_status: { Args: { p_order: string }; Returns: string | null };
+      quote_link_view: { Args: { p_token: string }; Returns: Json };
+      respond_quote: {
+        Args: {
+          p_token: string;
+          p_decision: string;
+          p_comment: string | null;
+          p_name: string;
+          p_ip: unknown;
+          p_user_agent: string | null;
+        };
+        Returns: string;
+      };
       resolve_art_link: {
         Args: { p_token: string };
         Returns: { link_id: string; organization_id: string; order_id: string }[];
@@ -3517,7 +3725,10 @@ export type Database = {
         | "arte_final"
         | "desconto_autorizado"
         | "devolucao"
-        | "responsavel";
+        | "responsavel"
+        | "proposta_enviada"
+        | "proposta_aceita"
+        | "proposta_ajuste";
       order_kind: "producao" | "venda";
       sales_channel: "balcao" | "shopee" | "whatsapp";
       person_type: "pf" | "pj";

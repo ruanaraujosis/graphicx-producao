@@ -11,8 +11,8 @@ import { createClient } from "@/lib/supabase/client";
 type Row = { order_id: string; uploaded_by?: string | null; decision?: string };
 
 /**
- * Tempo real das artes para a equipe: quando o cliente envia um arquivo ou responde
- * a uma prova, avisa quem está logado (em qualquer tela) e atualiza o pedido ou a
+ * Tempo real das artes e propostas para a equipe: quando o cliente envia um arquivo,
+ * responde a uma prova ou a uma proposta, avisa quem está logado (em qualquer tela) e atualiza o pedido ou a
  * fila de artes abertos, sem recarregar.
  */
 export function ArtWatcher({ organizationId }: { organizationId: string }) {
@@ -40,7 +40,7 @@ export function ArtWatcher({ organizationId }: { organizationId: string }) {
         .select("number, customer_name")
         .eq("id", orderId)
         .maybeSingle();
-      const title = data ? `Pedido #${data.number} · ${data.customer_name}` : "Arte do pedido";
+      const title = data ? `Pedido #${data.number} · ${data.customer_name}` : "Pedido";
       const url = `/pedidos/${orderId}`;
       toast.info(title, {
         description: text,
@@ -73,6 +73,20 @@ export function ArtWatcher({ organizationId }: { organizationId: string }) {
             row.decision === "aprovada"
               ? "O cliente aprovou a arte."
               : "O cliente pediu alteração na arte.",
+          );
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "quote_responses", filter },
+        (e) => {
+          const row = e.new as Row;
+          refreshIfOpen(row.order_id);
+          void announce(
+            row.order_id,
+            row.decision === "aceita"
+              ? "O cliente aceitou a proposta. O orçamento virou pedido."
+              : "O cliente pediu ajuste na proposta.",
           );
         },
       )

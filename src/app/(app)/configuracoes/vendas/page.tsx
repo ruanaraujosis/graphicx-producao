@@ -14,7 +14,7 @@ export default function VendasConfigPage() {
       <BackLink href="/configuracoes" label="Configurações" />
       <PageHeader
         title="Pedido de venda"
-        description="Limites de desconto, avisos e o que sai impresso no pedido de venda."
+        description="Limites de desconto, avisos, o que sai impresso no pedido de venda e as regras dos orçamentos."
       />
       <Suspense fallback={<ListSkeleton />}>
         <Content />
@@ -49,6 +49,9 @@ async function Content() {
           s?.print_item_order === "sku" || s?.print_item_order === "descricao"
             ? s.print_item_order
             : "inclusao",
+        quote_validity_days: s?.quote_validity_days ?? 15,
+        quote_terms: s?.quote_terms ?? "",
+        quote_price_display: s?.quote_price_display === "total" ? "total" : "itens",
       }}
     />
   );

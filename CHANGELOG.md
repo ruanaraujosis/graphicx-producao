@@ -4,6 +4,17 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+## [1.8.0] - 2026-12-10
+
+### Adicionado
+
+- **Orçamentos com proposta e aceite do cliente (roadmap de vendas, item 1):** o orçamento ganha **validade** (15 dias por padrão) e **condições** (pagamento, prazo), editáveis em cada um. No pedido, o bloco **Proposta** tem o botão **Enviar proposta**, que guarda uma versão com os itens e totais daquele momento e gera um link para o cliente (botão para mandar pelo WhatsApp ou copiar). Sem login, o cliente confere a proposta e escolhe **Aceitar** (o orçamento vira pedido na hora, em Novo ou Aguardando arte, como no botão "Aprovar orçamento") ou **Pedir ajuste** (com comentário). As respostas ficam no histórico do pedido com nome, data, IP e navegador, e a equipe recebe um aviso na tela. Se o orçamento for editado depois do envio, o link deixa de aceitar e mostra que a gráfica está revisando; reenviar cria a versão seguinte e as anteriores ficam guardadas. Depois da validade, o link mostra "Proposta vencida" e não aceita mais (a equipe ainda pode aprovar pelo pedido). **Proposta impressa** com dados da gráfica, validade, condições e campo de "de acordo". A aba Orçamentos da lista de pedidos ganha os filtros **Vencem em até 3 dias** e **Vencidos** e um selo de validade. A proposta não é documento fiscal.
+- **Configurações → Pedido de venda:** validade padrão do orçamento, condições padrão e como a proposta mostra os preços (preço de cada item ou só o total).
+
+### Alterado
+
+- Orçamentos que já existiam ganharam validade de 15 dias contados da criação.
+
 ## [1.7.0] - 2026-12-09
 
 ### Adicionado

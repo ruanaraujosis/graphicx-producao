@@ -22,6 +22,9 @@ export type SalesSettingsValues = {
   print_code: "qr" | "barras";
   print_product_images: boolean;
   print_item_order: "inclusao" | "sku" | "descricao";
+  quote_validity_days: number;
+  quote_terms: string;
+  quote_price_display: "itens" | "total";
 };
 
 type Toggle =
@@ -71,6 +74,7 @@ export function SalesSettingsForm({
   const [values, setValues] = useState(initial);
   const [sellerText, setSellerText] = useState(fmt(initial.seller_max_discount));
   const [managerText, setManagerText] = useState(fmt(initial.manager_max_discount));
+  const [validityText, setValidityText] = useState(String(initial.quote_validity_days));
   const [pending, start] = useTransition();
   const set = <K extends keyof SalesSettingsValues>(key: K, value: SalesSettingsValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
@@ -82,6 +86,7 @@ export function SalesSettingsForm({
         ...values,
         seller_max_discount: parseDecimal(sellerText) ?? -1,
         manager_max_discount: parseDecimal(managerText) ?? -1,
+        quote_validity_days: Number.parseInt(validityText, 10) || 0,
       });
       if (r.ok) toast.success(r.message);
       else toast.error(r.error);
@@ -182,6 +187,60 @@ export function SalesSettingsForm({
                 Já vem preenchida em toda venda nova e sai impressa no pedido.
               </p>
             </div>
+          </div>
+        </fieldset>
+      </section>
+
+      <section className="rounded-2xl border bg-card p-5 shadow-sm">
+        <h2 className="mb-1 font-heading text-lg font-semibold">Orçamentos</h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Valem para a proposta que o cliente recebe pelo link e para a proposta impressa.
+        </p>
+        <fieldset disabled={!canManage} className="grid gap-4 sm:grid-cols-2">
+          <legend className="sr-only">Orçamentos</legend>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="ss-validity">Validade padrão (dias)</Label>
+            <Input
+              id="ss-validity"
+              inputMode="numeric"
+              value={validityText}
+              onChange={(e) => setValidityText(e.target.value.replace(/\D/g, "").slice(0, 3))}
+              className="min-h-11"
+            />
+            <p className="text-xs text-muted-foreground">
+              Todo orçamento novo já vem com esta validade. Dá para mudar em cada um.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="ss-display">Preços na proposta</Label>
+            <select
+              id="ss-display"
+              className="min-h-11 rounded-lg border bg-background px-3 text-sm"
+              value={values.quote_price_display}
+              onChange={(e) =>
+                set(
+                  "quote_price_display",
+                  e.target.value as SalesSettingsValues["quote_price_display"],
+                )
+              }
+            >
+              <option value="itens">Preço de cada item</option>
+              <option value="total">Só o total</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-2 sm:col-span-2">
+            <Label htmlFor="ss-terms">Condições padrão</Label>
+            <Textarea
+              id="ss-terms"
+              rows={3}
+              maxLength={2000}
+              value={values.quote_terms}
+              onChange={(e) => set("quote_terms", e.target.value)}
+              placeholder="Ex.: 50% na aprovação e 50% na entrega. Produção em até 5 dias úteis após a aprovação da arte."
+            />
+            <p className="text-xs text-muted-foreground">
+              Pagamento, prazo e o que mais o cliente precisa saber. Já vem em todo orçamento novo.
+            </p>
           </div>
         </fieldset>
       </section>

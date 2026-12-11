@@ -20,6 +20,13 @@ const settingsSchema = z
     print_code: z.enum(["qr", "barras"]),
     print_product_images: z.boolean(),
     print_item_order: z.enum(["inclusao", "sku", "descricao"]),
+    quote_validity_days: z
+      .number()
+      .int()
+      .min(1, "A validade vai de 1 a 180 dias.")
+      .max(180, "A validade vai de 1 a 180 dias."),
+    quote_terms: z.string().trim().max(2000),
+    quote_price_display: z.enum(["itens", "total"]),
   })
   .refine((v) => v.manager_max_discount >= v.seller_max_discount, {
     path: ["manager_max_discount"],
@@ -37,6 +44,7 @@ export async function saveSalesSettings(input: unknown): Promise<ActionResult> {
     organization_id: membership.organizationId,
     ...parsed.data,
     default_note: parsed.data.default_note || null,
+    quote_terms: parsed.data.quote_terms || null,
   });
   if (error) return { ok: false, error: "Não foi possível salvar as configurações de venda." };
 
