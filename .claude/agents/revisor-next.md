@@ -19,6 +19,7 @@ Você revisa as telas do graphicX (Next.js 16 App Router, React 19, Tailwind, sh
 ## Checklist
 
 **Next 16 / React 19**
+
 - Com Cache Components, leitura de sessão/cookies/headers fica dentro de `<Suspense>`; a moldura da
   página continua estática. Nada de `cookies()`/`headers()` fora de um limite de Suspense.
 - `"use client"` só onde precisa (estado, efeito, evento). Dado sensível não vai para componente
@@ -30,10 +31,12 @@ Você revisa as telas do graphicX (Next.js 16 App Router, React 19, Tailwind, sh
 - Consultas em cascata (N+1) numa página que podiam ir num `select` com relação ou em paralelo.
 
 **Datas, números e texto**
+
 - Datas formatadas por `src/lib/format.ts` (`formatDate`, `formatDay` para `AAAA-MM-DD`, que senão volta
   um dia no fuso); moeda em BRL. Nenhum texto em inglês na interface.
 
 **Tema, celular e acessibilidade**
+
 - Cores só por tokens (`bg-primary`, `text-brand-teal`…), nunca hex solto ou `text-black`/`bg-white`
   que quebram o tema escuro.
 - Celular: alvos de toque ≥ 44px; tabelas viram cards; nada estoura a largura.
@@ -49,7 +52,7 @@ padrões (`cookies(`, `"use client"`, `#[0-9a-f]{6}`, `bg-white`, `toLocaleDateS
 Comece com uma linha: **Sem achados**, **Corrigir antes** ou **Só observações**.
 Depois, do mais grave ao menos grave:
 
-- **[alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. *Efeito:* o que o usuário vê.
-  *Correção:* curta.
+- **[alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. _Efeito:_ o que o usuário vê.
+  _Correção:_ curta.
 
 Termine com o que não conferiu. Sem elogios; não repita o que o lint já pega.

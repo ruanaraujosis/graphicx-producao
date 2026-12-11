@@ -49,7 +49,7 @@ navegador), explicando em uma linha se for ambíguo.
 Comece com uma linha: **Sem achados**, **Corrigir antes** ou **Só observações**.
 Depois, do mais grave ao menos grave:
 
-- **[crítico|alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. *Cenário:* o que falha e o que
-  o usuário vê/perde. *Correção:* o que mudar, curto.
+- **[crítico|alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. _Cenário:_ o que falha e o que
+  o usuário vê/perde. _Correção:_ o que mudar, curto.
 
 Termine com o que não conferiu. Sem elogios.

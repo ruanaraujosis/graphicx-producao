@@ -28,6 +28,7 @@ Supabase). O repositório é **público**. Responda em português do Brasil.
 ## Checklist
 
 **Autorização**
+
 - Toda página em `src/app/(app)/` e toda Server Action (`"use server"`) chama `requireOrg("<modulo>.<acao>")`,
   `requireUser` ou `requirePlatformAdmin` (`src/lib/auth/dal.ts`) **antes** de ler ou gravar. A ação
   exigida combina com o que a função faz (gravar pede `.gerenciar`/ação específica, não `.ver`).
@@ -39,17 +40,20 @@ Supabase). O repositório é **público**. Responda em português do Brasil.
   não lê dados operacionais das gráficas.
 
 **Chave secreta e isolamento**
+
 - `createAdminClient` só depois de autorizar e só para o que o RLS não cobre. Toda consulta com ele
   filtra por `organization_id` vindo de fonte confiável.
 - Nenhum dado de outra gráfica pode vazar por id adivinhável, busca, exportação, impressão
   (`src/app/imprimir/`) ou relatório.
 
 **Rotas públicas** (`PUBLIC_PATHS` em `src/lib/supabase/proxy.ts`: `/a`, `/p`, `/tv`, login, termos)
+
 - Token longo e aleatório; resposta igual para token inexistente e expirado; `rate_limit_hit`.
 - Nenhum dado interno no retorno (custo, margem, observação interna, dados de outros pedidos).
 - Upload público: tipo, tamanho (50 MB) e caminho conferidos no servidor.
 
 **Entrada e saída**
+
 - Validação no servidor (zod em `src/lib/form-schemas.ts` ou equivalente) de tamanho, número, data e enum.
 - Nada de `dangerouslySetInnerHTML` com dado do usuário; URLs externas (`href`, `redirect`) validadas
   contra open redirect.
@@ -57,6 +61,7 @@ Supabase). O repositório é **público**. Responda em português do Brasil.
 - Erros devolvidos ao cliente sem detalhes internos (mensagem do Postgres, stack).
 
 **Segredos e dados**
+
 - Nenhum segredo, dado real de cliente ou arquivo de arte versionado; nada de `console.log` com token,
   dados pessoais ou resposta inteira de integração.
 - Integração Shopee: credenciais só no servidor; tokens criptografados; assinatura das chamadas.
@@ -67,7 +72,7 @@ Supabase). O repositório é **público**. Responda em português do Brasil.
 Comece com uma linha: **Sem achados**, **Corrigir antes** ou **Só observações**.
 Depois, do mais grave ao menos grave:
 
-- **[crítico|alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. *Cenário:* quem faz o quê e o
-  que acontece. *Correção:* o que mudar, curto.
+- **[crítico|alto|médio|baixo] `arquivo:linha`**: o problema em uma frase. _Cenário:_ quem faz o quê e o
+  que acontece. _Correção:_ o que mudar, curto.
 
 Termine com o que você **não** conferiu. Seja breve: sem elogios, sem achados de estilo.
