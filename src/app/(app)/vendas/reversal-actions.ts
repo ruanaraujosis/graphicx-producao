@@ -5,8 +5,9 @@ import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { usernameToEmail } from "@/lib/auth/username";
 import { dbErrorMessage, type ActionResult } from "@/lib/crud";
-import { createAdminClient, createStatelessClient } from "@/lib/supabase/admin";
+import { createStatelessClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 const base = z.object({
   orderId: z.uuid(),
@@ -32,12 +33,8 @@ async function confirmOwnPassword(
   user: { id: string; email: string | null; username: string },
   password: string,
 ): Promise<string | null> {
-  const { data: allowed } = await createAdminClient().rpc("rate_limit_hit", {
-    p_key: `confirmar-senha:${user.id}`,
-    p_limit: 5,
-    p_window_seconds: 900,
-  });
-  if (allowed === false) return "Muitas tentativas. Aguarde alguns minutos.";
+  const rl = await rateLimitHit(`confirmar-senha:${user.id}`, 5, 900);
+  if (rl !== "ok") return RATE_LIMIT_MESSAGES[rl];
   const verifier = createStatelessClient();
   const { error } = await verifier.auth.signInWithPassword({
     email: user.email ?? usernameToEmail(user.username),

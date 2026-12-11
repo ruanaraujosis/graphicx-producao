@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { ClientUploader, ProofReview } from "./client-art";
 import { LiveRefresh } from "./live-refresh";
 import { clientIp, isTokenFormat } from "./link";
+import { rateLimitHit } from "@/lib/rate-limit";
 
 export const metadata: Metadata = {
   title: "Arte do pedido",
@@ -70,17 +71,17 @@ async function ArtePublica({ params }: { params: PageProps<"/a/[token]">["params
 
   const admin = createAdminClient();
   const ip = clientIp(await headers());
-  const { data: allowed } = await admin.rpc("rate_limit_hit", {
-    p_key: `arte-ver:${ip}`,
-    p_limit: 120,
-    p_window_seconds: 600,
-  });
-  if (allowed === false) {
+  const rl = await rateLimitHit(`arte-ver:${ip}`, 120, 600);
+  if (rl !== "ok") {
     return (
       <Notice
         icon={Clock}
-        title="Muitos acessos"
-        text="Espere alguns minutos e abra o link de novo."
+        title={rl === "limite" ? "Muitos acessos" : "Não foi possível abrir agora"}
+        text={
+          rl === "limite"
+            ? "Espere alguns minutos e abra o link de novo."
+            : "Tente abrir o link de novo em instantes."
+        }
       />
     );
   }

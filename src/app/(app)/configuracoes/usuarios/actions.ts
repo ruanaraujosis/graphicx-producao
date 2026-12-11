@@ -12,6 +12,7 @@ import {
   resetMfa,
   resetPassword,
 } from "@/lib/auth/people";
+import { canManageMember, OUTRANKED_MESSAGE } from "@/lib/auth/organization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -32,6 +33,15 @@ function dbError(error: { code?: string; message: string }, fallback: string) {
 }
 
 const PAGE = "/configuracoes/usuarios";
+type MemberRole = { is_admin: boolean; permissions: string[] } | null;
+
+/** O perfil atual da pessoa está acima do de quem pede? (sem perfil: trata como acima) */
+function outranks(actor: { isAdmin: boolean; permissions: readonly string[] }, role: MemberRole) {
+  if (!role) return true;
+  return !canManageMember(actor, { isAdmin: role.is_admin, permissions: role.permissions });
+}
+
+const CHECK_FAILED = "Não foi possível conferir a conta desta pessoa agora. Tente de novo.";
 const NOT_EXCLUSIVE =
   "Esta pessoa também participa de outra gráfica. Ela mesma deve alterar isso em “Meu perfil” ou “Esqueci minha senha”.";
 
@@ -54,8 +64,7 @@ export async function createMember(input: CreateMemberInput): Promise<ActionResu
       .eq("organization_id", membership.organizationId)
       .eq("user_id", person.userId)
       .maybeSingle();
-    if (current?.active)
-      return { ok: false, error: `${person.fullName} já faz parte desta gráfica.` };
+    if (current?.active) return { ok: false, error: "Esta pessoa já faz parte desta gráfica." };
 
     // O vínculo é gravado com a sessão do admin para a auditoria registrar quem adicionou.
     const { error } = current
@@ -74,7 +83,8 @@ export async function createMember(input: CreateMemberInput): Promise<ActionResu
     revalidatePath(PAGE);
     return {
       ok: true,
-      message: `${person.fullName} já tinha conta e foi adicionado(a). A senha dela continua a mesma.`,
+      // Sem o nome: quem tem o e-mail não descobre o nome de quem tem conta em outra gráfica.
+      message: "A pessoa já tinha conta e foi adicionada. A senha dela continua a mesma.",
     };
   }
 
@@ -121,14 +131,18 @@ export async function updateMember(input: UpdateMemberInput): Promise<ActionResu
   const supabase = await createClient();
   const { data: member } = await supabase
     .from("organization_members")
-    .select("user_id, profiles(full_name)")
+    .select("user_id, profiles(full_name), organization_roles(is_admin, permissions)")
     .eq("organization_id", membership.organizationId)
     .eq("user_id", userId)
     .maybeSingle();
   if (!member) return { ok: false, error: "Pessoa não encontrada nesta gráfica." };
+  if (userId !== session.id && outranks(membership, member.organization_roles)) {
+    return { ok: false, error: OUTRANKED_MESSAGE };
+  }
 
   if (member.profiles && member.profiles.full_name !== fullName) {
     const exclusive = await exclusiveMembers(membership.organizationId, [userId]);
+    if (!exclusive) return { ok: false, error: CHECK_FAILED };
     if (!exclusive.has(userId) && userId !== session.id) return { ok: false, error: NOT_EXCLUSIVE };
     const { error } = await createAdminClient()
       .from("profiles")
@@ -153,12 +167,16 @@ async function requireExclusiveMember(userId: string) {
   const supabase = await createClient();
   const { data: member } = await supabase
     .from("organization_members")
-    .select("user_id")
+    .select("user_id, organization_roles(is_admin, permissions)")
     .eq("organization_id", context.membership.organizationId)
     .eq("user_id", userId)
     .maybeSingle();
   if (!member) return { ...context, error: "Pessoa não encontrada nesta gráfica." };
+  if (userId !== context.session.id && outranks(context.membership, member.organization_roles)) {
+    return { ...context, error: OUTRANKED_MESSAGE };
+  }
   const exclusive = await exclusiveMembers(context.membership.organizationId, [userId]);
+  if (!exclusive) return { ...context, error: CHECK_FAILED };
   if (!exclusive.has(userId)) return { ...context, error: NOT_EXCLUSIVE };
   return { ...context, error: null };
 }

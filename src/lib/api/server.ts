@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { API_RATE_LIMIT, type ApiScope, bearerToken, hashApiKey, looksLikeApiKey } from "./rules";
+import { rateLimitHit } from "@/lib/rate-limit";
 
 export type ApiContext = {
   organizationId: string;
@@ -41,12 +42,13 @@ export async function authenticateApi(
   if (!key.scopes.includes(scope)) {
     return apiError(403, "sem_escopo", `Esta chave não tem o escopo ${scope}.`);
   }
-  const { data: allowed } = await db.rpc("rate_limit_hit", {
-    p_key: `api:${key.id}`,
-    p_limit: API_RATE_LIMIT,
-    p_window_seconds: 60,
-  });
-  if (allowed === false) {
+  const rl = await rateLimitHit(`api:${key.id}`, API_RATE_LIMIT, 60);
+  if (rl === "erro") {
+    return apiError(503, "indisponivel", "Serviço indisponível. Tente de novo em instantes.", {
+      "Retry-After": "5",
+    });
+  }
+  if (rl !== "ok") {
     return apiError(429, "limite", `Limite de ${API_RATE_LIMIT} requisições por minuto.`, {
       "Retry-After": "60",
     });

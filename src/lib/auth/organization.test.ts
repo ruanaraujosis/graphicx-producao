@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canManageMember,
   effectivePermissions,
   isValidCnpj,
   requiresMfa,
@@ -97,5 +98,24 @@ describe("isValidCnpj", () => {
     expect(isValidCnpj("11.222.333/0001-82")).toBe(false);
     expect(isValidCnpj("00000000000000")).toBe(false);
     expect(isValidCnpj("123")).toBe(false);
+  });
+});
+
+describe("canManageMember", () => {
+  const admin = { isAdmin: true, permissions: [] };
+  const gerente = { isAdmin: false, permissions: ["equipe.gerenciar", "pedidos.gerenciar"] };
+  const atendimento = { isAdmin: false, permissions: ["pedidos.gerenciar"] };
+  const financeiro = { isAdmin: false, permissions: ["financeiro.gerenciar"] };
+
+  it("admin gerencia qualquer um, inclusive outro admin", () => {
+    expect(canManageMember(admin, admin)).toBe(true);
+    expect(canManageMember(admin, financeiro)).toBe(true);
+  });
+  it("quem não é admin nunca mexe no Administrador", () => {
+    expect(canManageMember(gerente, admin)).toBe(false);
+  });
+  it("só mexe em quem tem permissões contidas nas suas", () => {
+    expect(canManageMember(gerente, atendimento)).toBe(true);
+    expect(canManageMember(gerente, financeiro)).toBe(false);
   });
 });

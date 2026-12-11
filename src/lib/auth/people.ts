@@ -86,20 +86,32 @@ export async function deletePerson(userId: string) {
  * Só nelas o admin da gráfica pode trocar senha, MFA e nome — a conta é da pessoa,
  * não da gráfica, e não pode ser controlada por outra empresa.
  */
-export async function exclusiveMembers(organizationId: string, userIds: readonly string[]) {
+export async function exclusiveMembers(
+  organizationId: string,
+  userIds: readonly string[],
+): Promise<Set<string> | null> {
   if (userIds.length === 0) return new Set<string>();
   const admin = createAdminClient();
-  const [{ data: elsewhere }, { data: platform }] = await Promise.all([
-    admin
-      .from("organization_members")
-      .select("user_id")
-      .in("user_id", [...userIds])
-      .neq("organization_id", organizationId),
-    admin
-      .from("platform_admins")
-      .select("user_id")
-      .in("user_id", [...userIds]),
-  ]);
+  const [{ data: elsewhere, error: elsewhereError }, { data: platform, error: platformError }] =
+    await Promise.all([
+      admin
+        .from("organization_members")
+        .select("user_id")
+        .in("user_id", [...userIds])
+        .neq("organization_id", organizationId),
+      admin
+        .from("platform_admins")
+        .select("user_id")
+        .in("user_id", [...userIds]),
+    ]);
+  // Sem conseguir conferir: null (quem chama barra a alteração e avisa).
+  if (elsewhereError || platformError) {
+    console.error(
+      "[equipe] exclusiveMembers falhou",
+      elsewhereError?.message ?? platformError?.message,
+    );
+    return null;
+  }
   const shared = new Set([
     ...(elsewhere ?? []).map((row) => row.user_id),
     ...(platform ?? []).map((row) => row.user_id),
@@ -113,13 +125,15 @@ export async function recordAudit(entry: {
   userId: string;
   actorId: string;
 }) {
-  await createAdminClient().from("audit_log").insert({
+  const { error } = await createAdminClient().from("audit_log").insert({
     organization_id: entry.organizationId,
     table_name: "auth.users",
     record_id: entry.userId,
     action: entry.action,
     actor_id: entry.actorId,
   });
+  if (error) console.error("[equipe] auditoria não gravada", entry.action, error.message);
+  return !error;
 }
 
 /** Senha nova definida por um admin: vira provisória (a pessoa cria a própria no próximo login). */
