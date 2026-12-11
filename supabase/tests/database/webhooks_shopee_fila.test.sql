@@ -43,7 +43,7 @@ values ('20000000-0000-0000-0000-0000000000f1', '10000000-0000-0000-0000-0000000
 select ok(public.marketplace_refresh_lock('20000000-0000-0000-0000-0000000000f1'), 'a primeira renovação pega a trava');
 select ok(not public.marketplace_refresh_lock('20000000-0000-0000-0000-0000000000f1'), 'a segunda espera');
 
-select lives_ok($ select public.marketplace_refresh_unlock('20000000-0000-0000-0000-0000000000f1') $,
+select lives_ok($$ select public.marketplace_refresh_unlock('20000000-0000-0000-0000-0000000000f1') $$,
   'libera a trava');
 select ok(public.marketplace_refresh_lock('20000000-0000-0000-0000-0000000000f1'), 'liberada, pega de novo');
 select ok(not has_function_privilege('authenticated', 'public.marketplace_refresh_lock(uuid)', 'execute')
