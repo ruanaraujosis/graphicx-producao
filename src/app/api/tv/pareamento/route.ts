@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { clientIp } from "@/lib/client-ip";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hashPairingSecret, newPairingCode, newPairingSecret } from "@/lib/tv/pairing";
+import { rateLimitHit } from "@/lib/rate-limit";
 
 /**
  * Pareamento da TV por código (rota pública, usada pela página /tv).
@@ -14,12 +15,7 @@ const json = (body: unknown, status = 200) =>
 
 async function allowed(bucket: string, limit: number) {
   const ip = clientIp(await headers());
-  const { data } = await createAdminClient().rpc("rate_limit_hit", {
-    p_key: `${bucket}:${ip}`,
-    p_limit: limit,
-    p_window_seconds: 600,
-  });
-  return data !== false;
+  return (await rateLimitHit(`${bucket}:${ip}`, limit, 600)) === "ok";
 }
 
 export async function POST() {

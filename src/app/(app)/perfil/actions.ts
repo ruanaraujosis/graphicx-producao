@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/dal";
 import { passwordSchema, usernameToEmail } from "@/lib/auth/username";
-import { createStatelessClient } from "@/lib/supabase/admin";
+import { createAdminClient, createStatelessClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 export type ActionResult = { ok: true; message: string } | { ok: false; error: string };
 
@@ -51,6 +52,10 @@ export async function changeOwnPassword(
   const parsed = passwordChangeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
+  // Limita as tentativas da senha atual (uma sessão roubada não serve para testar senhas).
+  const rl = await rateLimitHit(`trocar-senha:${user.id}`, 5, 900);
+  if (rl !== "ok") return { ok: false, error: RATE_LIMIT_MESSAGES[rl] };
+
   // Confere a senha atual num cliente separado, sem mexer na sessão do navegador.
   const verifier = createStatelessClient();
   const { error: verifyError } = await verifier.auth.signInWithPassword({
@@ -65,5 +70,19 @@ export async function changeOwnPassword(
   if (error)
     return { ok: false, error: "Não foi possível trocar a senha. Tente uma senha mais forte." };
 
-  return { ok: true, message: "Senha alterada com sucesso." };
+  const { error: resetError } = await createAdminClient().rpc("rate_limit_reset", {
+    p_key: `trocar-senha:${user.id}`,
+  });
+  if (resetError) console.error("[perfil] rate_limit_reset falhou", resetError.message);
+
+  // Encerra as outras sessões (outros aparelhos); este navegador continua conectado.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) {
+    return {
+      ok: true,
+      message:
+        "Senha alterada. Não foi possível desconectar os outros aparelhos: saia e entre de novo neles.",
+    };
+  }
+  return { ok: true, message: "Senha alterada. Os outros aparelhos foram desconectados." };
 }

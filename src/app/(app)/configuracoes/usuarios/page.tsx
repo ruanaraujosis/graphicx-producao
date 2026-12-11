@@ -103,10 +103,12 @@ async function UsersContent() {
     }));
 
   const rows = (data ?? []).filter((row) => row.profiles && row.organization_roles);
-  const exclusive = await exclusiveMembers(
-    membership.organizationId,
-    rows.map((row) => row.user_id),
-  );
+  // Sem conseguir conferir, ninguém aparece como exclusivo (as ações de senha somem).
+  const exclusive =
+    (await exclusiveMembers(
+      membership.organizationId,
+      rows.map((row) => row.user_id),
+    )) ?? new Set<string>();
   const members: (TeamMember & { since: string })[] = rows
     .map((row) => ({
       userId: row.user_id,

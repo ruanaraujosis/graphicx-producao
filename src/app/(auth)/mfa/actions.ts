@@ -15,6 +15,19 @@ export async function startEnrollment(): Promise<EnrollmentResult> {
   if (!session) redirect("/login");
 
   const supabase = await createClient();
+  // Quem já tem um autenticador confirmado só cadastra outro depois de passar por ele:
+  // só a senha não basta para trocar o segundo fator.
+  const { data: aal, error: aalError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (aalError || !aal) {
+    return { ok: false, error: "Não foi possível iniciar o cadastro. Tente de novo." };
+  }
+  if (aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") {
+    return {
+      ok: false,
+      error: "Você já tem um autenticador. Confirme o código dele para continuar.",
+    };
+  }
+
   // Cadastros abandonados no meio impedem um novo; limpa os não confirmados.
   const { data: factors } = await supabase.auth.mfa.listFactors();
   for (const factor of factors?.all ?? []) {

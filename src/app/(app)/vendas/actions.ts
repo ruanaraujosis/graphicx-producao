@@ -8,6 +8,7 @@ import { dbErrorMessage, type ActionResult } from "@/lib/crud";
 import { digits } from "@/lib/documents";
 import { createAdminClient, createStatelessClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 const saleSchema = z.object({
   channel: z.enum(["balcao", "whatsapp"]),
@@ -123,13 +124,8 @@ export async function authorizeDiscount(input: unknown): Promise<AuthorizeResult
 
   const admin = createAdminClient();
   // Limita as tentativas de senha por gráfica (evita adivinhar a senha do gerente no balcão).
-  const { data: allowed } = await admin.rpc("rate_limit_hit", {
-    p_key: `desconto:${membership.organizationId}`,
-    p_limit: 10,
-    p_window_seconds: 900,
-  });
-  if (allowed === false)
-    return { ok: false, error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." };
+  const rl = await rateLimitHit(`desconto:${membership.organizationId}`, 10, 900);
+  if (rl !== "ok") return { ok: false, error: RATE_LIMIT_MESSAGES[rl] };
 
   const identifier = parseLoginIdentifier(v.identifier);
   let email = identifier.value;

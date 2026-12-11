@@ -11,6 +11,7 @@ import { formatDay, isQuoteLinkState, parseQuoteSnapshot } from "@/lib/orders/qu
 import { orderNumber } from "@/lib/orders/status";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { QuoteResponse } from "./client-quote";
+import { rateLimitHit } from "@/lib/rate-limit";
 
 export const metadata: Metadata = {
   title: "Proposta",
@@ -81,17 +82,17 @@ async function PropostaPublica({ params }: { params: PageProps<"/p/[token]">["pa
 
   const admin = createAdminClient();
   const ip = clientIp(await headers());
-  const { data: allowed } = await admin.rpc("rate_limit_hit", {
-    p_key: `proposta-ver:${ip}`,
-    p_limit: 120,
-    p_window_seconds: 600,
-  });
-  if (allowed === false) {
+  const rl = await rateLimitHit(`proposta-ver:${ip}`, 120, 600);
+  if (rl !== "ok") {
     return (
       <Notice
         icon={Clock}
-        title="Muitos acessos"
-        text="Espere alguns minutos e abra o link de novo."
+        title={rl === "limite" ? "Muitos acessos" : "Não foi possível abrir agora"}
+        text={
+          rl === "limite"
+            ? "Espere alguns minutos e abra o link de novo."
+            : "Tente abrir o link de novo em instantes."
+        }
       />
     );
   }

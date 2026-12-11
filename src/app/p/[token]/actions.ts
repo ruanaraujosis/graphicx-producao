@@ -6,6 +6,7 @@ import { z } from "zod";
 import { clientIp, isTokenFormat } from "@/app/a/[token]/link";
 import type { ActionResult } from "@/lib/crud";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 /**
  * Resposta do cliente à proposta (sem login). Quem autoriza é o token: o banco
@@ -32,13 +33,8 @@ export async function respondQuote(token: string, input: unknown): Promise<Actio
   const h = await headers();
   const ip = clientIp(h);
   const admin = createAdminClient();
-  const { data: allowed } = await admin.rpc("rate_limit_hit", {
-    p_key: `proposta-resposta:${ip}`,
-    p_limit: 20,
-    p_window_seconds: 600,
-  });
-  if (allowed === false)
-    return { ok: false, error: "Muitas tentativas. Espere alguns minutos e tente de novo." };
+  const rl = await rateLimitHit(`proposta-resposta:${ip}`, 20, 600);
+  if (rl !== "ok") return { ok: false, error: RATE_LIMIT_MESSAGES[rl] };
 
   const v = parsed.data;
   const { error } = await admin.rpc("respond_quote", {

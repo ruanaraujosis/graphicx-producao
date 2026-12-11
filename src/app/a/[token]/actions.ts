@@ -7,6 +7,7 @@ import { ART_BUCKET, MAX_ART_FILE_BYTES, artPath } from "@/lib/art/files";
 import type { ActionResult } from "@/lib/crud";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientIp, isTokenFormat } from "./link";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 /**
  * Ações do link público (sem login). Quem autoriza é o token: o banco confere
@@ -18,16 +19,9 @@ async function guard(token: string, bucket: string, limit: number) {
   if (!isTokenFormat(token)) return { ok: false as const, error: "Link inválido." };
   const ip = clientIp(await headers());
   const admin = createAdminClient();
-  const { data: allowed } = await admin.rpc("rate_limit_hit", {
-    p_key: `${bucket}:${ip}`,
-    p_limit: limit,
-    p_window_seconds: 600,
-  });
-  if (allowed === false) {
-    return {
-      ok: false as const,
-      error: "Muitas tentativas. Espere alguns minutos e tente de novo.",
-    };
+  const rl = await rateLimitHit(`${bucket}:${ip}`, limit, 600);
+  if (rl !== "ok") {
+    return { ok: false as const, error: RATE_LIMIT_MESSAGES[rl] };
   }
   return { ok: true as const, admin, ip };
 }

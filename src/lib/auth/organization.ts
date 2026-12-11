@@ -61,3 +61,21 @@ export const slugSchema = z
 
 /** CNPJ da gráfica: validação compartilhada em `@/lib/documents`. */
 export { digits as normalizeCnpj, isValidCnpj } from "@/lib/documents";
+
+/**
+ * Quem gerencia a equipe só mexe (perfil, nome, desativar, senha, MFA) em quem não tem
+ * mais poder que ele: o Administrador só por outro admin, e ninguém em quem tem
+ * permissões que ele não tem. Mesma regra de private.guard_member_change no banco.
+ */
+export function canManageMember(
+  actor: { isAdmin: boolean; permissions: readonly string[] },
+  target: { isAdmin: boolean; permissions: readonly string[] },
+) {
+  if (actor.isAdmin) return true;
+  if (target.isAdmin) return false;
+  const granted = new Set(effectivePermissions(actor));
+  return effectivePermissions(target).every((p) => granted.has(p));
+}
+
+export const OUTRANKED_MESSAGE =
+  "Só um administrador pode alterar esta pessoa: o perfil dela tem permissões que o seu não tem.";

@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { normalizePairingCode } from "@/lib/tv/pairing";
 import { tvDeviceSchema, tvRotationSchema } from "./schema";
+import { RATE_LIMIT_MESSAGES, rateLimitHit } from "@/lib/rate-limit";
 
 const PAGE = "/configuracoes/tv";
 
@@ -100,12 +101,8 @@ export async function connectTvByCode(input: unknown): Promise<ActionResult> {
 
   // Limite de tentativas por pessoa (evita adivinhar códigos).
   const db = createAdminClient();
-  const { data: allowed } = await db.rpc("rate_limit_hit", {
-    p_key: `tv-conectar:${session.id}`,
-    p_limit: 20,
-    p_window_seconds: 600,
-  });
-  if (allowed === false) return { ok: false, error: "Muitas tentativas. Espere alguns minutos." };
+  const rl = await rateLimitHit(`tv-conectar:${session.id}`, 20, 600);
+  if (rl !== "ok") return { ok: false, error: RATE_LIMIT_MESSAGES[rl] };
 
   const { data: pairing } = await db
     .from("tv_pairings")

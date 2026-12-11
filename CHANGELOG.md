@@ -6,6 +6,7 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ### Corrigido
 
+- **Equipe e login:** quem gerencia a equipe sem ser admin não altera, desativa nem redefine a senha ou o MFA de quem tem mais permissões que ele (o Administrador, só outro admin), e não edita perfis com permissões que não tem. O limite de tentativas (login, senha do gerente, links públicos, API, TV) passa a barrar quando não consegue conferir, e o login conta a tentativa antes de conferir a senha. Trocar a senha no perfil tem limite de tentativas e desconecta os outros aparelhos. Cadastrar um novo autenticador exige confirmar o atual. Ao adicionar alguém que já tem conta, o nome da pessoa não aparece mais.
 - **Permissões do banco:** a função antiga da venda rápida, que a tela de venda substituiu, foi removida. A baixa de insumos pela ficha técnica passa a exigir permissão de estoque. O SuperAdmin vê na auditoria só o que é da plataforma. Visitas ao link de arte deixaram de gerar linhas de auditoria. O endereço de webhook também é conferido no banco.
 - **Auditoria do link da proposta:** cada visita do cliente ao link (inclusive robôs de pré-visualização do WhatsApp) gravava uma linha na auditoria. Agora o link só é auditado quando é criado, revogado, muda de prazo ou é excluído.
 
