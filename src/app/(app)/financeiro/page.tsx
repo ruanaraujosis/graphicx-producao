@@ -31,23 +31,15 @@ async function VisaoGeral() {
   const weekStart = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
   const supabase = await createClient();
 
-  const [revenue, settings, openRec, openPay, flow] = await Promise.all([
+  const [revenue, settings, open, flow] = await Promise.all([
     revenueSince(org, weekStart < monthStart ? weekStart : monthStart),
     supabase
       .from("organization_settings")
       .select("monthly_goal")
       .eq("organization_id", org)
       .maybeSingle(),
-    supabase
-      .from("receivables")
-      .select("net, due_date")
-      .eq("organization_id", org)
-      .eq("status", "aberto"),
-    supabase
-      .from("payables")
-      .select("amount, due_date")
-      .eq("organization_id", org)
-      .eq("status", "aberto"),
+    // Somas no banco: a API devolve no máximo 1000 linhas por consulta.
+    supabase.rpc("finance_open_totals", { p_org: org, p_today: today }).maybeSingle(),
     supabase.rpc("finance_cash_flow", { p_org: org, p_from: monthStart, p_to: today }),
   ]);
 
@@ -59,14 +51,11 @@ async function VisaoGeral() {
     month: sum(revenue, monthStart),
   };
   const goal = goalsFromMonthly(settings.data?.monthly_goal ?? null, today);
-  const receivable = openRec.data ?? [];
-  const payable = openPay.data ?? [];
-  const recTotal = receivable.reduce((s, r) => s + (r.net ?? 0), 0);
-  const recLate = receivable
-    .filter((r) => r.due_date < today)
-    .reduce((s, r) => s + (r.net ?? 0), 0);
-  const payTotal = payable.reduce((s, r) => s + r.amount, 0);
-  const payLate = payable.filter((r) => r.due_date < today).reduce((s, r) => s + r.amount, 0);
+  if (open.error) throw new Error(`Totais do financeiro indisponíveis: ${open.error.message}`);
+  const recTotal = Number(open.data?.rec_total ?? 0);
+  const recLate = Number(open.data?.rec_late ?? 0);
+  const payTotal = Number(open.data?.pay_total ?? 0);
+  const payLate = Number(open.data?.pay_late ?? 0);
   const received = (flow.data ?? []).reduce((s, d) => s + d.received, 0);
   const paid = (flow.data ?? []).reduce((s, d) => s + d.paid, 0);
   const canEditGoal = can(membership.permissions, [

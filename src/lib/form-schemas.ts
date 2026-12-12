@@ -33,6 +33,11 @@ export function parseDecimal(v: unknown): number | undefined {
   if (typeof v !== "string") return undefined;
   const t = v.trim();
   if (t === "") return undefined;
+  // pt-BR: vírgula é decimal e ponto é milhar ("1.500,50"). Sem vírgula, "1.500" é
+  // ambíguo (mil e quinhentos ou 1,5 kg?): errar dá um valor mil vezes maior ou menor
+  // sem aviso, então é recusado e a mensagem pede a vírgula. "2.5" e "0.125" seguem
+  // como decimal (não há leitura de milhar possível).
+  if (!t.includes(",") && /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return Number.NaN;
   const normalized = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
   const n = Number(normalized);
   return Number.isFinite(n) ? n : Number.NaN;
@@ -41,7 +46,11 @@ export function parseDecimal(v: unknown): number | undefined {
 type NumberOpts = { label: string; min?: number; max?: number };
 
 function numberSchema(opts: NumberOpts, int: boolean) {
-  let num = z.number({ error: `${opts.label}: informe um número${int ? " inteiro" : ""}.` });
+  let num = z.number({
+    error: int
+      ? `${opts.label}: informe um número inteiro, sem ponto (ex.: 1500).`
+      : `${opts.label}: informe um número, com vírgula nos decimais (ex.: 1500 ou 1,5).`,
+  });
   if (int) num = num.int(`${opts.label}: use um número inteiro.`);
   if (opts.min !== undefined) num = num.min(opts.min, `${opts.label}: mínimo ${opts.min}.`);
   if (opts.max !== undefined) num = num.max(opts.max, `${opts.label}: máximo ${opts.max}.`);

@@ -11,13 +11,34 @@ export type ExportColumn<T> = {
 const BRL = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const NUM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
 
-function csvCell(value: string) {
+/**
+ * Texto que começa com = + - @ (ou tab/CR) vira fórmula no Excel: um nome de cliente
+ * como "=HYPERLINK(...)" executaria ao abrir. Prefixar com apóstrofo mantém como texto.
+ */
+function neutralize(value: string) {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+function csvCell(raw: string) {
+  const value = neutralize(raw);
   return /[;"\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-/** "2026-10-11" → "11/10/2026" (sem passar por fuso). */
+const SP_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
+
+/**
+ * Dia em São Paulo, "aaaa-mm-dd". Data pura ("2026-10-11") fica como está; data com
+ * hora (timestamptz, em UTC) vira o dia de São Paulo — senão 22h vira o dia seguinte.
+ */
+export function spDay(iso: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso.slice(0, 10) : SP_DAY.format(date);
+}
+
+/** "2026-10-11" → "11/10/2026". */
 function brDate(iso: string) {
-  const [y, m, d] = iso.slice(0, 10).split("-");
+  const [y, m, d] = spDay(iso).split("-");
   return d && m && y ? `${d}/${m}/${y}` : iso;
 }
 
@@ -53,9 +74,10 @@ export async function toXlsx<T>(columns: readonly ExportColumn<T>[], rows: reado
         return { value: v, format: '"R$" #,##0.00' };
       }
       if (c.type === "date" && typeof v === "string") {
-        return { value: new Date(`${v.slice(0, 10)}T12:00:00Z`), format: "dd/mm/yyyy" };
+        return { value: new Date(`${spDay(v)}T12:00:00Z`), format: "dd/mm/yyyy" };
       }
-      return { value: v };
+      // O xlsx grava texto como texto (não fórmula); neutraliza igual para quem converte.
+      return { value: typeof v === "string" ? neutralize(v) : v };
     }),
   );
   return writeExcelFile([header, ...body]).toBuffer();

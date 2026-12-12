@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { teamStats } from "./ranking";
+import { rankingFromTotals } from "./ranking";
 
 describe("ranking da equipe", () => {
   const members = [
@@ -7,29 +7,27 @@ describe("ranking da equipe", () => {
     { userId: "bia", name: "Bia", role: "Produção" },
     { userId: "caio", name: "Caio", role: null },
   ];
-  const sales = [
-    { userId: "ana", total: 100, at: "2026-10-05T12:00:00Z" },
-    { userId: "ana", total: "50.5", at: "2026-10-20T12:00:00Z" },
-    { userId: "bia", total: 300, at: "2026-10-10T12:00:00Z" },
-    { userId: "bia", total: 999, at: "2026-09-30T12:00:00Z" },
-    { userId: null, total: 999, at: "2026-10-10T12:00:00Z" },
-  ];
-  const produced = [
-    { userId: "ana", orderId: "1", at: "2026-10-02T12:00:00Z" },
-    { userId: "caio", orderId: "1", at: "2026-10-02T12:00:00Z" },
-    { userId: "caio", orderId: "1", at: "2026-10-03T12:00:00Z" },
-    { userId: "caio", orderId: "2", at: "2026-10-03T12:00:00Z" },
+  const totals = [
+    {
+      user_id: "ana",
+      sales: "150.5",
+      orders: 2,
+      last_sale_at: "2026-10-20T12:00:00Z",
+      produced: 1,
+    },
+    { user_id: "bia", sales: 300, orders: 1, last_sale_at: "2026-10-10T12:00:00Z", produced: 0 },
+    { user_id: "caio", sales: 0, orders: 0, last_sale_at: null, produced: 2 },
+    { user_id: "fora", sales: 999, orders: 9, last_sale_at: null, produced: 9 },
   ];
   const rates = new Map([["ana", 10]]);
-  const october = teamStats(members, sales, produced, rates, "2026-10-01T03:00:00Z");
+  const october = rankingFromTotals(members, totals, rates, true);
 
-  it("ordena por vendas e inclui quem não vendeu", () => {
+  it("ordena por vendas e deixa de fora quem não está na equipe", () => {
     expect(october.map((m) => m.userId)).toEqual(["bia", "ana", "caio"]);
   });
 
-  it("soma vendas, pedidos, ticket médio e última venda do período", () => {
-    const ana = october.find((m) => m.userId === "ana")!;
-    expect(ana).toMatchObject({
+  it("calcula ticket médio e mantém a última venda", () => {
+    expect(october.find((m) => m.userId === "ana")).toMatchObject({
       sales: 150.5,
       orders: 2,
       avgTicket: 75.25,
@@ -48,20 +46,15 @@ describe("ranking da equipe", () => {
     });
   });
 
-  it("conta cada pedido produzido uma vez por pessoa", () => {
-    expect(october.find((m) => m.userId === "caio")?.produced).toBe(2);
-    expect(october.find((m) => m.userId === "ana")?.produced).toBe(1);
+  it("quem está na equipe e não aparece no banco fica com zero", () => {
+    const only = rankingFromTotals(members, [], rates, true);
+    expect(only.every((m) => m.sales === 0 && m.orders === 0 && m.produced === 0)).toBe(true);
   });
 
-  it("respeita o fim do período", () => {
-    const september = teamStats(
-      members,
-      sales,
-      produced,
-      rates,
-      "2026-09-01T03:00:00Z",
-      "2026-10-01T03:00:00Z",
-    );
-    expect(september[0]).toMatchObject({ userId: "bia", sales: 999, orders: 1 });
+  it("sem ver o financeiro, nenhum valor em R$ sai (nem a taxa)", () => {
+    const rows = rankingFromTotals(members, totals, rates, false);
+    expect(rows.every((m) => m.sales === 0 && m.avgTicket === 0 && m.commission === 0)).toBe(true);
+    expect(rows.every((m) => m.commissionRate === null)).toBe(true);
+    expect(rows.find((m) => m.userId === "ana")?.orders).toBe(2);
   });
 });

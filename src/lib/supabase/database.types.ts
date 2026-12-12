@@ -3410,6 +3410,37 @@ export type Database = {
         Args: { p_customer: string }
         Returns: undefined
       }
+      revenue_by_day: {
+        Args: { p_org: string; p_from: string }
+        Returns: { day: string; total: number; orders: number }[]
+      }
+      finance_open_totals: {
+        Args: { p_org: string; p_today: string }
+        Returns: { rec_total: number; rec_late: number; pay_total: number; pay_late: number }[]
+      }
+      open_order_counts: {
+        Args: {
+          p_org: string
+          p_today: string
+          p_statuses: Database["public"]["Enums"]["order_status"][]
+        }
+        Returns: {
+          status: Database["public"]["Enums"]["order_status"]
+          total: number
+          due_today: number
+          late: number
+        }[]
+      }
+      team_ranking: {
+        Args: { p_org: string; p_from: string; p_to: string }
+        Returns: {
+          user_id: string | null
+          sales: number | null
+          orders: number | null
+          last_sale_at: string | null
+          produced: number | null
+        }[]
+      }
       marketplace_refresh_lock: {
         Args: { p_shop: string }
         Returns: boolean
