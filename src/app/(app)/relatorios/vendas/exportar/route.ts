@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { requireOrg } from "@/lib/auth/dal";
 import { CHANNEL_LABELS, type SalesChannel } from "@/lib/catalog/pricing";
+import { fetchAll } from "@/lib/export/fetch-all";
 import { type ExportColumn, toCsv, toXlsx } from "@/lib/export/table";
 import { todayIso } from "@/lib/orders/deadline";
 import { STATUS_LABELS } from "@/lib/orders/status";
@@ -19,7 +20,10 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
 
   const [{ data, error }, membersRes] = await Promise.all([
-    reportOrdersQuery(supabase, org, period, filters).limit(MAX_ROWS),
+    fetchAll(
+      (from, to) => reportOrdersQuery(supabase, org, period, filters).range(from, to),
+      MAX_ROWS,
+    ),
     supabase
       .from("organization_members")
       .select("user_id, profiles(full_name)")

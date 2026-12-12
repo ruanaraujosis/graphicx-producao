@@ -1,5 +1,6 @@
 import "server-only";
 import { SALES_CHANNELS, type SalesChannel } from "@/lib/catalog/pricing";
+import { fetchAll } from "@/lib/export/fetch-all";
 import { ilikeTerm } from "@/lib/list-params";
 import { addDays } from "@/lib/orders/deadline";
 import {
@@ -111,30 +112,34 @@ export async function loadOsReport(
   filters: OsFilters,
   config: SlaConfig,
 ) {
-  let query = supabase
-    .from("orders")
-    .select(
-      `id, number, status, channel, customer_name, assignee_id, seller_id, created_by, total, ${SLA_ORDER_COLUMNS}`,
-    )
-    .eq("organization_id", org)
-    .eq("kind", "producao")
-    .not("confirmed_at", "is", null)
-    .gte("confirmed_at", `${period.from}T00:00:00-03:00`)
-    .lt("confirmed_at", `${addDays(period.to, 1)}T00:00:00-03:00`)
-    .order("confirmed_at", { ascending: false })
-    .limit(MAX_OS_ROWS);
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.channel) query = query.eq("channel", filters.channel);
-  if (filters.assignee === "nenhum") query = query.is("assignee_id", null);
-  else if (filters.assignee) query = query.eq("assignee_id", filters.assignee);
-  if (filters.q) {
-    const n = Number(filters.q.replace(/\D/g, ""));
-    query =
-      /^#?\d+$/.test(filters.q) && n > 0
-        ? query.eq("number", n)
-        : query.ilike("customer_name", ilikeTerm(filters.q));
-  }
-  const { data, error } = await query;
+  const build = () => {
+    let query = supabase
+      .from("orders")
+      .select(
+        `id, number, status, channel, customer_name, assignee_id, seller_id, created_by, total, ${SLA_ORDER_COLUMNS}`,
+      )
+      .eq("organization_id", org)
+      .eq("kind", "producao")
+      .not("confirmed_at", "is", null)
+      .gte("confirmed_at", `${period.from}T00:00:00-03:00`)
+      .lt("confirmed_at", `${addDays(period.to, 1)}T00:00:00-03:00`)
+      .order("confirmed_at", { ascending: false })
+      .order("id");
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.channel) query = query.eq("channel", filters.channel);
+    if (filters.assignee === "nenhum") query = query.is("assignee_id", null);
+    else if (filters.assignee) query = query.eq("assignee_id", filters.assignee);
+    if (filters.q) {
+      const n = Number(filters.q.replace(/\D/g, ""));
+      query =
+        /^#?\d+$/.test(filters.q) && n > 0
+          ? query.eq("number", n)
+          : query.ilike("customer_name", ilikeTerm(filters.q));
+    }
+    return query;
+  };
+  // Em páginas: a API devolve no máximo 1000 linhas por consulta.
+  const { data, error } = await fetchAll((from, to) => build().range(from, to), MAX_OS_ROWS);
   if (error)
     return { rows: [] as OsRow[], counts: new Map<SlaState, number>(), error, truncated: false };
 

@@ -29,18 +29,8 @@ export async function payableOptions(org: string) {
 /** Faturamento confirmado desde uma data (competência), agrupado por dia. */
 export async function revenueSince(org: string, fromIso: string) {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("orders")
-    .select("total, confirmed_at")
-    .eq("organization_id", org)
-    .not("status", "in", "(orcamento,cancelado)")
-    .gte("confirmed_at", `${fromIso}T00:00:00-03:00`)
-    .limit(10000);
-  return (data ?? []).map((o) => ({
-    total: o.total,
-    // Dia em São Paulo.
-    day: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
-      new Date(o.confirmed_at!),
-    ),
-  }));
+  // Somado por dia (em São Paulo) no banco: a API devolve no máximo 1000 linhas.
+  const { data, error } = await supabase.rpc("revenue_by_day", { p_org: org, p_from: fromIso });
+  if (error) throw new Error(`Faturamento indisponível: ${error.message}`);
+  return (data ?? []).map((r) => ({ total: Number(r.total), day: r.day }));
 }

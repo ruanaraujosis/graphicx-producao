@@ -21,8 +21,8 @@ import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { progressPct } from "@/lib/finance/goals";
 import { formatCurrency, formatDateTime, TIME_ZONE } from "@/lib/format";
-import { todayIso } from "@/lib/orders/deadline";
-import { teamStats } from "@/lib/orders/ranking";
+import { addDays, todayIso } from "@/lib/orders/deadline";
+import { rankingFromTotals } from "@/lib/orders/ranking";
 import { BOARD_STATUSES, STATUS_LABELS, orderNumber, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 import { TeamRankingTable } from "./team-ranking";
@@ -137,60 +137,57 @@ async function Dashboard() {
   const supabase = await createClient();
   const none = Promise.resolve({ data: null, count: null });
 
-  const [openRes, salesRes, goalRes, recentRes, stockRes, reviewsRes] = await Promise.all([
-    seeOrders || seeArt
-      ? supabase
-          .from("orders")
-          .select("id, number, customer_name, status, due_date, channel")
-          .eq("organization_id", org)
-          .in("status", [...OPEN])
-          .order("due_date", { ascending: true, nullsFirst: false })
-          .limit(2000)
-      : none,
-    seeMoney
-      ? supabase
-          .from("orders")
-          .select("total, confirmed_at")
-          .eq("organization_id", org)
-          .not("status", "in", "(orcamento,cancelado)")
-          .gte("confirmed_at", `${monthStart}T00:00:00-03:00`)
-          .limit(10000)
-      : none,
-    seeMoney
-      ? supabase
-          .from("organization_settings")
-          .select("monthly_goal")
-          .eq("organization_id", org)
-          .maybeSingle()
-      : none,
-    seeOrders
-      ? supabase
-          .from("orders")
-          .select("id, number, customer_name, status, channel, total, confirmed_at")
-          .eq("organization_id", org)
-          .not("status", "in", "(orcamento,cancelado)")
-          .not("confirmed_at", "is", null)
-          .order("confirmed_at", { ascending: false })
-          .limit(6)
-      : none,
-    seeStock
-      ? supabase
-          .from("material_stock")
-          .select("material_id, name, available, min_stock, unit", { count: "exact" })
-          .eq("organization_id", org)
-          .eq("below_min", true)
-          .eq("active", true)
-          .order("name")
-          .limit(5)
-      : none,
-    seeMarketing
-      ? supabase
-          .from("marketplace_reviews")
-          .select("id", { count: "exact", head: true })
-          .eq("organization_id", org)
-          .in("status", ["pendente", "erro"])
-      : none,
-  ]);
+  const [openRes, countsRes, salesRes, goalRes, recentRes, stockRes, reviewsRes] =
+    await Promise.all([
+      seeOrders || seeArt
+        ? supabase
+            .from("orders")
+            .select("id, number, customer_name, status, due_date, channel")
+            .eq("organization_id", org)
+            .in("status", [...OPEN])
+            .order("due_date", { ascending: true, nullsFirst: false })
+            .limit(6)
+        : none,
+      // Contagens no banco: a API devolve no máximo 1000 linhas por consulta.
+      seeOrders || seeArt
+        ? supabase.rpc("open_order_counts", { p_org: org, p_today: today, p_statuses: [...OPEN] })
+        : none,
+      seeMoney ? supabase.rpc("revenue_by_day", { p_org: org, p_from: monthStart }) : none,
+      seeMoney
+        ? supabase
+            .from("organization_settings")
+            .select("monthly_goal")
+            .eq("organization_id", org)
+            .maybeSingle()
+        : none,
+      seeOrders
+        ? supabase
+            .from("orders")
+            .select("id, number, customer_name, status, channel, total, confirmed_at")
+            .eq("organization_id", org)
+            .not("status", "in", "(orcamento,cancelado)")
+            .not("confirmed_at", "is", null)
+            .order("confirmed_at", { ascending: false })
+            .limit(6)
+        : none,
+      seeStock
+        ? supabase
+            .from("material_stock")
+            .select("material_id, name, available, min_stock, unit", { count: "exact" })
+            .eq("organization_id", org)
+            .eq("below_min", true)
+            .eq("active", true)
+            .order("name")
+            .limit(5)
+        : none,
+      seeMarketing
+        ? supabase
+            .from("marketplace_reviews")
+            .select("id", { count: "exact", head: true })
+            .eq("organization_id", org)
+            .in("status", ["pendente", "erro"])
+        : none,
+    ]);
 
   const open = (openRes.data ?? []) as {
     id: string;
@@ -200,18 +197,23 @@ async function Dashboard() {
     due_date: string | null;
     channel: "balcao" | "shopee" | "whatsapp";
   }[];
-  const dueToday = open.filter((o) => o.due_date === today).length;
-  const late = open.filter((o) => o.due_date && o.due_date < today).length;
-  const awaitingArt = open.filter((o) => o.status === "aguardando_aprovacao").length;
-  const dayOf = (iso: string) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date(iso));
-  const sales = (salesRes.data ?? []) as { total: number; confirmed_at: string }[];
-  const todaySales = sales.filter((s) => dayOf(s.confirmed_at) === today);
-  const todayTotal = todaySales.reduce((s, o) => s + Number(o.total), 0);
-  const monthTotal = sales.reduce((s, o) => s + Number(o.total), 0);
+  const counts = (countsRes.data ?? []) as {
+    status: OrderStatus;
+    total: number;
+    due_today: number;
+    late: number;
+  }[];
+  const openCount = counts.reduce((s, c) => s + c.total, 0);
+  const dueToday = counts.reduce((s, c) => s + c.due_today, 0);
+  const late = counts.reduce((s, c) => s + c.late, 0);
+  const days = (salesRes.data ?? []) as { day: string; total: number; orders: number }[];
+  const todayRow = days.find((d) => d.day === today);
+  const todayCount = todayRow?.orders ?? 0;
+  const todayTotal = Number(todayRow?.total ?? 0);
+  const monthTotal = days.reduce((s, d) => s + Number(d.total), 0);
   const goal = Number((goalRes.data as { monthly_goal: number | null } | null)?.monthly_goal ?? 0);
-  const byStatus = new Map<OrderStatus, number>();
-  for (const o of open) byStatus.set(o.status, (byStatus.get(o.status) ?? 0) + 1);
+  const byStatus = new Map<OrderStatus, number>(counts.map((c) => [c.status, c.total]));
+  const awaitingArt = byStatus.get("aguardando_aprovacao") ?? 0;
   const recent = (recentRes.data ?? []) as {
     id: string;
     number: number;
@@ -238,7 +240,7 @@ async function Dashboard() {
             icon={Wallet}
             tone="success"
             value={formatCurrency(todayTotal)}
-            label={`Vendas hoje (${todaySales.length})`}
+            label={`Vendas hoje (${todayCount})`}
           />
         )}
         {seeMoney && (
@@ -253,7 +255,7 @@ async function Dashboard() {
           <StatCard
             icon={ClipboardList}
             tone="info"
-            value={open.length}
+            value={openCount}
             label="Pedidos em andamento"
           />
         )}
@@ -443,38 +445,34 @@ async function TeamRanking() {
   const supabase = await createClient();
   const none = Promise.resolve({ data: null });
 
-  const [membersRes, salesRes, producedRes, ratesRes] = await Promise.all([
+  const nextDay = at(addDays(today, 1));
+  // Somas no banco (a API devolve no máximo 1000 linhas); ele já esconde os R$ de quem
+  // não vê o financeiro. Pedidos da Shopee não contam como venda de ninguém.
+  const ranking = (from: string, to: string) =>
+    supabase.rpc("team_ranking", { p_org: org, p_from: from, p_to: to });
+  const [membersRes, todayRes, monthRes, lastMonthRes, ratesRes] = await Promise.all([
     supabase
       .from("organization_members")
       .select("user_id, profiles(full_name), organization_roles(name)")
       .eq("organization_id", org)
       .eq("active", true),
-    // Pedidos da Shopee entram sozinhos: não contam como venda de ninguém.
-    showSales
-      ? supabase
-          .from("orders")
-          .select("created_by, seller_id, total, confirmed_at")
-          .eq("organization_id", org)
-          .neq("channel", "shopee")
-          .not("status", "in", "(orcamento,cancelado)")
-          .gte("confirmed_at", lastMonthStart)
-          .limit(20000)
-      : none,
-    // Produzido = pedido que a pessoa levou à Expedição (fim da produção).
-    showProduction
-      ? supabase
-          .from("order_events")
-          .select("order_id, actor_id, created_at")
-          .eq("organization_id", org)
-          .eq("type", "status")
-          .eq("to_status", "expedicao")
-          .gte("created_at", lastMonthStart)
-          .limit(20000)
-      : none,
+    ranking(at(today), nextDay),
+    ranking(monthStart, nextDay),
+    ranking(lastMonthStart, monthStart),
     showMoney
       ? supabase.from("seller_commissions").select("user_id, rate").eq("organization_id", org)
       : none,
   ]);
+  const failed = [membersRes, todayRes, monthRes, lastMonthRes].find((r) => r.error);
+  if (failed?.error) {
+    console.error("[inicio] ranking indisponível", failed.error.message);
+    // Zeros pareceriam o resultado real: melhor dizer que não carregou.
+    return (
+      <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">
+        Não foi possível carregar o ranking da equipe agora. Recarregue a página em instantes.
+      </p>
+    );
+  }
 
   const members = (membersRes.data ?? [])
     .filter((m) => m.profiles)
@@ -483,19 +481,9 @@ async function TeamRanking() {
       name: m.profiles?.full_name ?? "",
       role: m.organization_roles?.name ?? null,
     }));
-  const sales = (salesRes.data ?? []).map((o) => ({
-    // O vendedor escolhido na venda; pedidos antigos sem vendedor ficam com quem lançou.
-    userId: o.seller_id ?? o.created_by,
-    total: o.total,
-    at: o.confirmed_at ?? "",
-  }));
-  const produced = (producedRes.data ?? []).map((e) => ({
-    userId: e.actor_id,
-    orderId: e.order_id,
-    at: e.created_at,
-  }));
   const rates = new Map((ratesRes.data ?? []).map((r) => [r.user_id, Number(r.rate)]));
-  const stats = (from: string, to?: string) => teamStats(members, sales, produced, rates, from, to);
+  const stats = (res: typeof todayRes) =>
+    rankingFromTotals(members, res.data ?? [], rates, showMoney);
   const monthName = (iso: string) => {
     const name = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: TIME_ZONE }).format(
       new Date(iso),
@@ -506,13 +494,9 @@ async function TeamRanking() {
   return (
     <TeamRankingTable
       periods={[
-        { key: "hoje", label: "Hoje", rows: stats(at(today)) },
-        { key: "mes", label: monthName(monthStart), rows: stats(monthStart) },
-        {
-          key: "mes-passado",
-          label: monthName(lastMonthStart),
-          rows: stats(lastMonthStart, monthStart),
-        },
+        { key: "hoje", label: "Hoje", rows: stats(todayRes) },
+        { key: "mes", label: monthName(monthStart), rows: stats(monthRes) },
+        { key: "mes-passado", label: monthName(lastMonthStart), rows: stats(lastMonthRes) },
       ]}
       showSales={showSales}
       showMoney={showMoney}

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { requireOrg } from "@/lib/auth/dal";
 import { CHANNEL_LABELS } from "@/lib/catalog/pricing";
+import { fetchAll } from "@/lib/export/fetch-all";
 import { type ExportColumn, toCsv, toXlsx } from "@/lib/export/table";
 import { lastMonths, parseMonth } from "@/lib/finance/period";
 import { ilikeTerm } from "@/lib/list-params";
@@ -9,6 +10,12 @@ import { createClient } from "@/lib/supabase/server";
 import { PAYABLE_STATUS, RECEIVABLE_STATUS } from "../schema";
 
 const MAX_ROWS = 5000;
+
+/** Erro do banco: melhor avisar que entregar um arquivo vazio ou cortado. */
+function failed(error: { message: string }) {
+  console.error("[exportar] financeiro", error.message);
+  return new Response("Não foi possível exportar agora. Tente de novo.", { status: 500 });
+}
 
 /** Exporta os relatórios do financeiro em CSV ou Excel, com os filtros da tela. */
 export async function GET(request: NextRequest) {
@@ -27,21 +34,25 @@ export async function GET(request: NextRequest) {
   let body: { columns: ExportColumn<never>[]; rows: unknown[] };
 
   if (report === "receber") {
-    let query = supabase
-      .from("receivables")
-      .select(
-        "description, customer_name, channel, gross, fee, net, due_date, received_at, status, orders(number)",
-      )
-      .eq("organization_id", org)
-      .order("due_date")
-      .limit(MAX_ROWS);
-    if (view === "abertas") query = query.eq("status", "aberto");
-    if (view === "vencidas") query = query.eq("status", "aberto").lt("due_date", today);
-    if (view === "recebidas") query = query.eq("status", "recebido");
-    if (view === "canceladas") query = query.eq("status", "cancelado");
-    if (q)
-      query = query.or(`description.ilike.${ilikeTerm(q)},customer_name.ilike.${ilikeTerm(q)}`);
-    const { data } = await query;
+    const build = () => {
+      let query = supabase
+        .from("receivables")
+        .select(
+          "description, customer_name, channel, gross, fee, net, due_date, received_at, status, orders(number)",
+        )
+        .eq("organization_id", org)
+        .order("due_date")
+        .order("id");
+      if (view === "abertas") query = query.eq("status", "aberto");
+      if (view === "vencidas") query = query.eq("status", "aberto").lt("due_date", today);
+      if (view === "recebidas") query = query.eq("status", "recebido");
+      if (view === "canceladas") query = query.eq("status", "cancelado");
+      if (q)
+        query = query.or(`description.ilike.${ilikeTerm(q)},customer_name.ilike.${ilikeTerm(q)}`);
+      return query;
+    };
+    const { data, error } = await fetchAll((from, to) => build().range(from, to), MAX_ROWS);
+    if (error) return failed(error);
     type Row = NonNullable<typeof data>[number];
     name = `contas-a-receber-${view}`;
     body = {
@@ -64,20 +75,24 @@ export async function GET(request: NextRequest) {
       ] as ExportColumn<never>[],
     };
   } else if (report === "pagar") {
-    let query = supabase
-      .from("payables")
-      .select(
-        "description, amount, due_date, paid_at, status, recurrence, suppliers(name), expense_categories(name)",
-      )
-      .eq("organization_id", org)
-      .order("due_date")
-      .limit(MAX_ROWS);
-    if (view === "abertas") query = query.eq("status", "aberto");
-    if (view === "vencidas") query = query.eq("status", "aberto").lt("due_date", today);
-    if (view === "pagas") query = query.eq("status", "pago");
-    if (view === "canceladas") query = query.eq("status", "cancelado");
-    if (q) query = query.ilike("description", ilikeTerm(q));
-    const { data } = await query;
+    const build = () => {
+      let query = supabase
+        .from("payables")
+        .select(
+          "description, amount, due_date, paid_at, status, recurrence, suppliers(name), expense_categories(name)",
+        )
+        .eq("organization_id", org)
+        .order("due_date")
+        .order("id");
+      if (view === "abertas") query = query.eq("status", "aberto");
+      if (view === "vencidas") query = query.eq("status", "aberto").lt("due_date", today);
+      if (view === "pagas") query = query.eq("status", "pago");
+      if (view === "canceladas") query = query.eq("status", "cancelado");
+      if (q) query = query.ilike("description", ilikeTerm(q));
+      return query;
+    };
+    const { data, error } = await fetchAll((from, to) => build().range(from, to), MAX_ROWS);
+    if (error) return failed(error);
     type Row = NonNullable<typeof data>[number];
     name = `contas-a-pagar-${view}`;
     body = {
@@ -98,11 +113,12 @@ export async function GET(request: NextRequest) {
       ] as ExportColumn<never>[],
     };
   } else if (report === "caixa") {
-    const { data } = await supabase.rpc("finance_cash_flow", {
+    const { data, error } = await supabase.rpc("finance_cash_flow", {
       p_org: org,
       p_from: period.from,
       p_to: period.to,
     });
+    if (error) return failed(error);
     type Row = NonNullable<typeof data>[number];
     name = `fluxo-de-caixa-${period.month}`;
     body = {
@@ -117,11 +133,12 @@ export async function GET(request: NextRequest) {
     };
   } else if (report === "dre") {
     const range = lastMonths(period.month, 12);
-    const { data } = await supabase.rpc("finance_dre", {
+    const { data, error } = await supabase.rpc("finance_dre", {
       p_org: org,
       p_from: range.from,
       p_to: range.to,
     });
+    if (error) return failed(error);
     type Row = NonNullable<typeof data>[number];
     name = `dre-ate-${period.month}`;
     body = {
@@ -136,11 +153,12 @@ export async function GET(request: NextRequest) {
       ] as ExportColumn<never>[],
     };
   } else if (report === "margem") {
-    const { data } = await supabase.rpc("finance_product_margin", {
+    const { data, error } = await supabase.rpc("finance_product_margin", {
       p_org: org,
       p_from: period.from,
       p_to: period.to,
     });
+    if (error) return failed(error);
     type Row = NonNullable<typeof data>[number];
     name = `margem-por-produto-${period.month}`;
     body = {

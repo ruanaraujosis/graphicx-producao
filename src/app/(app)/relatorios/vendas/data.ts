@@ -84,5 +84,6 @@ export function reportOrdersQuery(
     query = query
       .neq("channel", "shopee")
       .or(`seller_id.eq.${filters.seller},and(seller_id.is.null,created_by.eq.${filters.seller})`);
-  return query.order("confirmed_at", { ascending: false });
+  // "id" desempata: a exportação busca em páginas e precisa de ordem estável.
+  return query.order("confirmed_at", { ascending: false }).order("id");
 }

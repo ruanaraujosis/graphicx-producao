@@ -1,12 +1,20 @@
 /**
- * Ranking da equipe no Início: quem mais vendeu (pedidos confirmados que a
- * pessoa lançou), a comissão sobre essas vendas e quem mais produziu
- * (pedidos que a pessoa levou à Expedição).
+ * Ranking da equipe no Início: quem mais vendeu (pedidos confirmados de quem é o
+ * vendedor), a comissão sobre essas vendas e quem mais produziu (pedidos que a
+ * pessoa levou à Expedição). As somas vêm do banco (`team_ranking`), que já
+ * esconde os valores em R$ de quem não vê o financeiro.
  */
 
 export type TeamMember = { userId: string; name: string; role: string | null };
-export type SaleRow = { userId: string | null; total: number | string | null; at: string };
-export type ProducedRow = { userId: string | null; orderId: string; at: string };
+
+/** Uma linha do `team_ranking`: nulo = a pessoa que consulta não pode ver o dado. */
+export type RankingTotals = {
+  user_id: string | null;
+  sales: number | string | null;
+  orders: number | null;
+  last_sale_at: string | null;
+  produced: number | null;
+};
 
 export type MemberStats = TeamMember & {
   sales: number;
@@ -22,62 +30,34 @@ export type MemberStats = TeamMember & {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * Números de cada pessoa da equipe no período [from, to).
- * Linhas sem autor (Shopee, rotinas) ficam de fora; um pedido conta uma vez
- * por pessoa na produção, mesmo que volte e passe de novo pela etapa.
+ * Números de cada pessoa da equipe a partir dos totais do banco. Quem não está na
+ * equipe ativa fica de fora; quem está e não vendeu aparece com zero.
+ * Sem `showMoney`, nenhum valor em R$ sai daqui (nem a taxa de comissão).
  */
-export function teamStats(
+export function rankingFromTotals(
   members: TeamMember[],
-  sales: SaleRow[],
-  produced: ProducedRow[],
+  totals: RankingTotals[],
   rates: Map<string, number>,
-  from: string,
-  to?: string,
+  showMoney: boolean,
 ): MemberStats[] {
-  const inPeriod = (at: string) => {
-    const t = new Date(at).getTime();
-    return t >= new Date(from).getTime() && (!to || t < new Date(to).getTime());
-  };
-  const byUser = new Map<string, MemberStats>(
-    members.map((m) => [
-      m.userId,
-      {
+  const byUser = new Map(totals.filter((t) => t.user_id).map((t) => [t.user_id!, t]));
+  return members
+    .map((m) => {
+      const t = byUser.get(m.userId);
+      const orders = t?.orders ?? 0;
+      const sales = showMoney ? round2(Number(t?.sales ?? 0)) : 0;
+      const commissionRate = showMoney ? (rates.get(m.userId) ?? null) : null;
+      return {
         ...m,
-        sales: 0,
-        orders: 0,
-        avgTicket: 0,
-        commissionRate: rates.get(m.userId) ?? null,
-        commission: 0,
-        produced: 0,
-        lastSaleAt: null,
-      },
-    ]),
-  );
-
-  for (const s of sales) {
-    const entry = s.userId ? byUser.get(s.userId) : undefined;
-    if (!entry || !inPeriod(s.at)) continue;
-    entry.sales += Number(s.total ?? 0);
-    entry.orders++;
-    if (!entry.lastSaleAt || s.at > entry.lastSaleAt) entry.lastSaleAt = s.at;
-  }
-
-  const seen = new Set<string>();
-  for (const p of produced) {
-    const entry = p.userId ? byUser.get(p.userId) : undefined;
-    const key = `${p.orderId}:${p.userId}`;
-    if (!entry || !inPeriod(p.at) || seen.has(key)) continue;
-    seen.add(key);
-    entry.produced++;
-  }
-
-  return [...byUser.values()]
-    .map((e) => ({
-      ...e,
-      sales: round2(e.sales),
-      avgTicket: e.orders ? round2(e.sales / e.orders) : 0,
-      commission: round2((e.sales * (e.commissionRate ?? 0)) / 100),
-    }))
+        sales,
+        orders,
+        avgTicket: showMoney && orders ? round2(sales / orders) : 0,
+        commissionRate,
+        commission: round2((sales * (commissionRate ?? 0)) / 100),
+        produced: t?.produced ?? 0,
+        lastSaleAt: t?.last_sale_at ?? null,
+      };
+    })
     .sort(
       (a, b) =>
         b.sales - a.sales ||
