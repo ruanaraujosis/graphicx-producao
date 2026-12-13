@@ -53,7 +53,7 @@ $$;
 -- percentual não tenha subido em relação ao que o pedido já tinha (edição de
 -- pedido antigo ou já liberado). Chamada de dentro de create_order/update_order
 -- antes de gravar o desconto, para o erro sair na hora; o gatilho
--- orders_discount_check confere o resultado no fim da transação.
+-- orders_discount_ceiling confere o resultado no fim da transação.
 create or replace function private.bind_order_discount(
   p_order uuid,
   p_discount numeric,
@@ -174,7 +174,7 @@ $$;
 
 revoke all on function private.orders_discount_check() from public, anon, authenticated;
 
-create constraint trigger orders_discount_check
+create constraint trigger orders_discount_ceiling
   after insert or update of discount, subtotal on public.orders
   deferrable initially deferred
   for each row execute function private.orders_discount_check();

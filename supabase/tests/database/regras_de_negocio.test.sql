@@ -36,7 +36,7 @@ insert into public.stock_movements (organization_id, variant_id, type, quantity)
 values ('10000000-0000-0000-0000-000000000ab1', '40000000-0000-0000-0000-000000000ab1', 'entrada', 100);
 
 -- O gatilho do teto roda no fim da transação; aqui, a cada comando.
-set constraints orders_discount_check immediate;
+set constraints orders_discount_ceiling immediate;
 
 -- ---------------------------------------------------------------------------
 -- Teto de desconto no pedido e no orçamento (limites padrão 15% / 30%).
