@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Loader2, PackagePlus, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, KeyRound, Loader2, PackagePlus, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -24,6 +24,7 @@ import { formatPhone } from "@/lib/documents";
 import { formatCurrency } from "@/lib/format";
 import { parseDecimal } from "@/lib/form-schemas";
 import { addBusinessDays, formatDueDate, todayIso } from "@/lib/orders/deadline";
+import { ManagerDialog, type DiscountAuthorization } from "../vendas/manager-dialog";
 import { saveOrder, searchCustomers } from "./actions";
 import { NewCustomerButton } from "./new-customer";
 import type { PaymentOption, VariantOption } from "./data";
@@ -57,6 +58,9 @@ export type OrderFormInitial = {
   discount: number;
   shipping: number;
   notes: string | null;
+  internal_notes: string | null;
+  /** Percentual de desconto que o pedido já tinha: mantê-lo ou baixar não pede liberação. */
+  previous_percent: number;
   items: {
     id: string;
     variant_id: string | null;
@@ -86,10 +90,13 @@ export function OrderForm({
   payments,
   initial,
   canEditRecipePrice = false,
+  discountLimits,
 }: {
   variants: readonly VariantOption[];
   payments: readonly PaymentOption[];
   initial?: OrderFormInitial;
+  /** Limite de desconto do vendedor e, com liberação, do gerente (em %). null: não foi possível ler. */
+  discountLimits: { seller: number; manager: number } | null;
   /** pedidos.alterar_preco: pode trocar o preço de produto com ficha técnica. */
   canEditRecipePrice?: boolean;
 }) {
@@ -109,6 +116,9 @@ export function OrderForm({
   const [discount, setDiscount] = useState(initial ? money(initial.discount) : "0,00");
   const [shipping, setShipping] = useState(initial ? money(initial.shipping) : "0,00");
   const [notes, setNotes] = useState(initial?.notes ?? "");
+  const [internalNotes, setInternalNotes] = useState(initial?.internal_notes ?? "");
+  const [authorization, setAuthorization] = useState<DiscountAuthorization | null>(null);
+  const [authOpen, setAuthOpen] = useState(false);
   const [asQuote, setAsQuote] = useState(false);
   const [rows, setRows] = useState<Row[]>(
     initial?.items.map((i) => ({
@@ -129,6 +139,17 @@ export function OrderForm({
 
   const subtotal = roundCents(rows.reduce((s, r) => s + num(r.quantity) * num(r.unit_price), 0));
   const total = roundCents(subtotal - num(discount) + num(shipping));
+  const discountPercent = subtotal > 0 ? roundCents((num(discount) * 100) / subtotal) : 0;
+  // Sem os limites (falha ao ler), a tela não bloqueia: o banco confere ao salvar.
+  const overManager = discountLimits !== null && discountPercent > discountLimits.manager;
+  const alreadyAllowed = discountPercent <= (initial?.previous_percent ?? 0);
+  const authorized =
+    alreadyAllowed || Boolean(authorization && authorization.percent >= discountPercent);
+  const needsManager =
+    discountLimits !== null &&
+    discountPercent > discountLimits.seller &&
+    !overManager &&
+    !authorized;
   const maxDays = Math.max(
     0,
     ...rows.map((r) => (r.variant_id ? (byId.get(r.variant_id)?.productionDays ?? 0) : 0)),
@@ -232,6 +253,9 @@ export function OrderForm({
       discount,
       shipping,
       notes,
+      internal_notes: internalNotes,
+      authorization_id:
+        authorization && authorization.percent >= discountPercent ? authorization.id : "",
       items: rows.map((r) => ({
         id: r.id ?? "",
         variant_id: r.variant_id ?? "",
@@ -248,10 +272,22 @@ export function OrderForm({
       toast.error(check.error.issues[0]?.message ?? "Confira os dados do pedido.");
       return;
     }
+    if (overManager && discountLimits) {
+      toast.error(
+        `O desconto passa do limite de ${discountLimits.manager.toLocaleString("pt-BR")}% da gráfica.`,
+      );
+      return;
+    }
+    if (needsManager) {
+      setAuthOpen(true);
+      return;
+    }
     startTransition(async () => {
       const result = await saveOrder(payload, initial?.id);
       if (!result.ok) {
         toast.error(result.error);
+        // Liberação usada ou vencida: pede de novo.
+        if (/liberação/i.test(result.error)) setAuthorization(null);
         return;
       }
       toast.success(result.message);
@@ -571,7 +607,41 @@ export function OrderForm({
               value={discount}
               onChange={(e) => setDiscount(e.target.value)}
               className="text-right"
+              aria-describedby={`${ids}-disc-help`}
             />
+            <p id={`${ids}-disc-help`} className="text-xs text-muted-foreground">
+              {num(discount) > 0 && subtotal > 0
+                ? `${discountPercent.toLocaleString("pt-BR")}% · `
+                : ""}
+              {discountLimits ? (
+                <>
+                  Seu limite: {discountLimits.seller.toLocaleString("pt-BR")}%. Até{" "}
+                  {discountLimits.manager.toLocaleString("pt-BR")}% com liberação do gerente.
+                </>
+              ) : (
+                "Não foi possível ler os limites de desconto; eles são conferidos ao salvar."
+              )}
+            </p>
+            {overManager && discountLimits ? (
+              <p role="alert" className="text-xs text-destructive">
+                Passa do limite de {discountLimits.manager.toLocaleString("pt-BR")}% da gráfica.
+              </p>
+            ) : needsManager ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => setAuthOpen(true)}
+              >
+                <KeyRound />
+                Pedir liberação ao gerente
+              </Button>
+            ) : authorization && authorization.percent >= discountPercent && !alreadyAllowed ? (
+              <p className="text-xs text-success">
+                Liberado por {authorization.managerName} (até{" "}
+                {authorization.percent.toLocaleString("pt-BR")}%).
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-2 md:col-span-3">
             <Label htmlFor={`${ids}-notes`}>Observações</Label>
@@ -582,6 +652,21 @@ export function OrderForm({
               placeholder="Ex.: cores do logo, acabamento, retirada na loja"
               onChange={(e) => setNotes(e.target.value)}
             />
+            <p className="text-xs text-muted-foreground">Sai na impressão e na etiqueta.</p>
+          </div>
+          <div className="flex flex-col gap-2 md:col-span-3">
+            <Label htmlFor={`${ids}-internal`}>Observação interna</Label>
+            <Textarea
+              id={`${ids}-internal`}
+              value={internalNotes}
+              rows={2}
+              maxLength={2000}
+              placeholder="Só a equipe vê. Ex.: cliente costuma atrasar o pagamento"
+              onChange={(e) => setInternalNotes(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Nunca é impressa nem aparece para o cliente.
+            </p>
           </div>
         </div>
       </Section>
@@ -615,6 +700,18 @@ export function OrderForm({
           </div>
         </div>
       </div>
+
+      <ManagerDialog
+        open={authOpen}
+        onOpenChange={setAuthOpen}
+        percent={discountPercent}
+        subject={initial ? "este pedido" : asQuote ? "este orçamento" : "este pedido"}
+        onAuthorized={(a) => {
+          setAuthorization(a);
+          setAuthOpen(false);
+          toast.success(`Desconto liberado por ${a.managerName}. Salve para aplicar.`);
+        }}
+      />
     </form>
   );
 }

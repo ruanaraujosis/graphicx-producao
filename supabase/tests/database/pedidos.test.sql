@@ -241,6 +241,12 @@ select results_eq(
   $$ values (20.000::numeric, 3.000::numeric) $$,
   'virar pedido reserva insumos e peças prontas');
 
+-- Cancelar pedido exige pedidos.cancelar: a Atendimento recebe a permissão aqui.
+set local "request.jwt.claims" to '{}';
+update public.organization_roles set permissions = permissions || '{pedidos.cancelar}'
+ where organization_id = '10000000-0000-0000-0000-00000000000a' and name = 'Atendimento';
+set local "request.jwt.claims" to
+  '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}';
 set local role authenticated;
 select throws_ok(
   $$ select public.change_order_status('50000000-0000-0000-0000-000000000002', 'cancelado') $$,

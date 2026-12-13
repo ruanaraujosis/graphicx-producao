@@ -17,6 +17,12 @@ const migration = readFileSync(
   "utf8",
 );
 
+/** Versão mais recente da regra de status (cancelar exige pedidos.cancelar). */
+const statusMigration = readFileSync(
+  join(process.cwd(), "supabase/migrations/20261224000000_regras_de_negocio.sql"),
+  "utf8",
+);
+
 const perms = (...p: string[]) => expandPermissions(p) as Permission[];
 
 describe("status do pedido", () => {
@@ -83,15 +89,24 @@ describe("estoque do item conforme o status (igual a private.order_item_target_s
 
 describe("quem muda o status (igual a private.can_set_order_status)", () => {
   const atendimento = perms("pedidos.gerenciar");
+  const gerente = perms("pedidos.gerenciar", "pedidos.cancelar");
   const designer = perms("artes.gerenciar", "pedidos.ver");
   const producao = perms("pcp.gerenciar", "pedidos.ver");
   const expedicao = perms("expedicao.gerenciar");
   const leitura = perms("pedidos.ver", "pcp.ver");
 
-  it("pedidos.gerenciar pode tudo, inclusive cancelar e reabrir orçamento", () => {
-    expect(canSetStatus(atendimento, "novo", "cancelado")).toBe(true);
+  it("pedidos.gerenciar move tudo, menos cancelar, reabrir ou voltar para orçamento", () => {
     expect(canSetStatus(atendimento, "orcamento", "novo")).toBe(true);
     expect(canSetStatus(atendimento, "entregue", "em_impressao")).toBe(true);
+    expect(canSetStatus(atendimento, "orcamento", "cancelado")).toBe(true);
+    expect(canSetStatus(atendimento, "novo", "cancelado")).toBe(false);
+    expect(canSetStatus(atendimento, "cancelado", "novo")).toBe(false);
+    expect(canSetStatus(atendimento, "em_impressao", "orcamento")).toBe(false);
+  });
+
+  it("com pedidos.cancelar, cancela e reabre", () => {
+    expect(canSetStatus(gerente, "em_impressao", "cancelado")).toBe(true);
+    expect(canSetStatus(gerente, "cancelado", "orcamento")).toBe(true);
   });
 
   it("designer só nas etapas de arte", () => {
@@ -120,14 +135,13 @@ describe("quem muda o status (igual a private.can_set_order_status)", () => {
   });
 
   it("o SQL usa as mesmas faixas", () => {
-    const fn = migration.match(
-      /function private\.can_set_order_status[\s\S]*?\$\$([\s\S]*?)\$\$/,
-    )?.[1];
-    expect(fn).toContain("'artes.gerenciar')\n          and p_from between 'novo' and 'aprovado'");
-    expect(fn).toContain("'pcp.gerenciar')\n          and p_from between 'novo' and 'expedicao'");
-    expect(fn).toContain(
-      "'expedicao.gerenciar')\n          and p_from between 'expedicao' and 'entregue'",
-    );
+    const fn = statusMigration
+      .match(/function private\.can_set_order_status[\s\S]*?\$\$([\s\S]*?)\$\$/)?.[1]
+      ?.replace(/\s+/g, " ");
+    expect(fn).toContain("'artes.gerenciar') and p_from between 'novo' and 'aprovado'");
+    expect(fn).toContain("'pcp.gerenciar') and p_from between 'novo' and 'expedicao'");
+    expect(fn).toContain("'expedicao.gerenciar') and p_from between 'expedicao' and 'entregue'");
+    expect(fn).toContain("or private.has_permission(org, 'pedidos.cancelar')");
   });
 });
 

@@ -73,7 +73,7 @@ set local "request.jwt.claims" to
 select throws_ok(
   $$ select public.send_quote('20000000-0000-0000-0000-0000000000e1') $$,
   '42501', null, 'sem pedidos.gerenciar não envia proposta');
-select is((select count(*)::int from public.quote_links), 1, 'quem vê pedidos vê o link');
+select is((select count(*)::int from public.quote_links), 0, 'quem só vê pedidos não lê o token do link');
 
 -- Servidor (chave secreta).
 reset role;

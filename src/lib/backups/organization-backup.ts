@@ -1,14 +1,14 @@
 import "server-only";
 import { gzipSync } from "node:zlib";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { backupKeyFromEnv, encryptBackup } from "./crypto";
+import { BACKUP_KEY_ENV, type BackupKey, encryptBackup, parseBackupKey } from "./crypto";
 import { offsiteFromEnv, removeOffsite, uploadOffsite } from "./offsite";
 
 /**
  * Backup por gráfica: todas as linhas das tabelas com organization_id daquela
  * gráfica, num JSON compactado (gzip) e criptografado (AES-256-GCM) no bucket
- * privado "backups". Sem BACKUP_ENCRYPTION_KEY o arquivo sai só compactado e a
- * Plataforma avisa.
+ * privado "backups". Sem BACKUP_ENCRYPTION_KEY o backup é recusado (nada é gravado)
+ * e a Plataforma avisa.
  * Só o servidor chama (rotina com segredo ou SuperAdmin já autorizado).
  */
 
@@ -31,14 +31,42 @@ export type BackupFile = {
 
 type Db = ReturnType<typeof createAdminClient>;
 
+/** Mensagem exibida quando o servidor não tem a chave de criptografia dos backups. */
+export const BACKUP_KEY_MISSING_MESSAGE =
+  "Backup desligado: a chave de criptografia não está configurada no servidor.";
+
+/**
+ * Chave de criptografia obrigatória: sem ela nenhum backup é gerado nem gravado.
+ * Chave malformada também propaga erro (parseBackupKey).
+ */
+export function requireBackupKey(raw: string | undefined = process.env[BACKUP_KEY_ENV]): BackupKey {
+  const key = parseBackupKey(raw);
+  if (!key) throw new Error(BACKUP_KEY_MISSING_MESSAGE);
+  return key;
+}
+
 async function readAll(db: Db, table: string, org: string) {
+  // Paginação precisa de ordem fixa; nem toda tabela tem "id" (algumas usam chave composta).
+  const { data: probe, error: probeError } = await db
+    .from(table as never)
+    .select("*")
+    .eq("organization_id", org)
+    .limit(1);
+  if (probeError) throw new Error(`${table}: ${probeError.message}`);
+  const first = (probe ?? [])[0] as Record<string, unknown> | undefined;
+  if (!first) return [];
+  const ordered = "id" in first;
+
   const rows: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db
+    const base = db
       .from(table as never)
       .select("*")
-      .eq("organization_id", org)
-      .range(from, from + PAGE - 1);
+      .eq("organization_id", org);
+    const { data, error } = await (ordered ? base.order("id" as never) : base).range(
+      from,
+      from + PAGE - 1,
+    );
     if (error) throw new Error(`${table}: ${error.message}`);
     rows.push(...((data ?? []) as Record<string, unknown>[]));
     if (!data || data.length < PAGE) return rows;
@@ -86,6 +114,13 @@ export async function backupOrganization(
   kind: "automatico" | "manual",
   createdBy: string | null = null,
 ) {
+  let key: BackupKey;
+  try {
+    key = requireBackupKey();
+  } catch (e) {
+    console.error(`[backup] recusado (${kind}, gráfica ${org}):`, (e as Error).message);
+    throw e;
+  }
   const db = createAdminClient();
   const { data: orgRow } = await db.from("organizations").select("name").eq("id", org).single();
   const { data: record, error: insertError } = await db
@@ -101,14 +136,13 @@ export async function backupOrganization(
   if (insertError || !record) throw new Error("Não foi possível registrar o backup.");
 
   try {
-    const key = backupKeyFromEnv();
     const file = await buildBackup(db, org);
     const packed = gzipSync(Buffer.from(JSON.stringify(file)));
-    const bytes = key ? encryptBackup(packed, org, key) : packed;
+    const bytes = encryptBackup(packed, org, key);
     const stamp = file.generated_at.replace(/[:.]/g, "-");
-    const path = `${org}/${stamp}-${kind}.json.gz${key ? ".enc" : ""}`;
+    const path = `${org}/${stamp}-${kind}.json.gz.enc`;
     const { error: uploadError } = await db.storage.from(BACKUP_BUCKET).upload(path, bytes, {
-      contentType: key ? "application/octet-stream" : "application/gzip",
+      contentType: "application/octet-stream",
       upsert: false,
     });
     if (uploadError) throw new Error(`Armazenamento: ${uploadError.message}`);
@@ -116,7 +150,7 @@ export async function backupOrganization(
     const counts = Object.fromEntries(
       Object.entries(file.tables).map(([t, rows]) => [t, rows.length]),
     );
-    const offsite = await copyOffsite(path, bytes, Boolean(key));
+    const offsite = await copyOffsite(path, bytes);
     await db
       .from("platform_backups")
       .update({
@@ -124,8 +158,8 @@ export async function backupOrganization(
         storage_path: path,
         size_bytes: bytes.length,
         row_counts: counts,
-        encrypted: Boolean(key),
-        key_fingerprint: key?.fingerprint ?? null,
+        encrypted: true,
+        key_fingerprint: key.fingerprint,
         offsite_status: offsite?.status ?? null,
         offsite_error: offsite?.error ?? null,
         finished_at: new Date().toISOString(),
@@ -150,13 +184,10 @@ export async function backupOrganization(
  * Cópia no Cloudflare R2. Só sai arquivo criptografado; falha aqui não derruba o backup
  * (a cópia do Supabase já está gravada) e fica registrada para a Plataforma mostrar.
  */
-async function copyOffsite(path: string, bytes: Buffer, encrypted: boolean) {
+async function copyOffsite(path: string, bytes: Buffer) {
   try {
     const config = offsiteFromEnv();
     if (!config) return null;
-    if (!encrypted) {
-      return { status: "erro", error: "Sem criptografia: a cópia externa não foi enviada." };
-    }
     await uploadOffsite(config, path, bytes);
     return { status: "copiado", error: null };
   } catch (e) {
@@ -167,7 +198,7 @@ async function copyOffsite(path: string, bytes: Buffer, encrypted: boolean) {
 
 /** Mantém só os últimos backups automáticos de cada gráfica (no Supabase e no R2). */
 async function applyRetention(db: Db, org: string) {
-  const { data: old } = await db
+  const { data: old, error: oldError } = await db
     .from("platform_backups")
     .select("id, storage_path")
     .eq("organization_id", org)
@@ -175,24 +206,42 @@ async function applyRetention(db: Db, org: string) {
     .eq("status", "pronto")
     .order("created_at", { ascending: false })
     .range(KEEP_AUTOMATIC, KEEP_AUTOMATIC + 100);
+  if (oldError) {
+    console.error("[backup] faxina: falha ao listar backups antigos:", oldError.message);
+    return;
+  }
   if (!old?.length) return;
   const paths = old.map((b) => b.storage_path).filter((p): p is string => Boolean(p));
   if (paths.length) {
-    await db.storage.from(BACKUP_BUCKET).remove(paths);
+    const { error: removeError } = await db.storage.from(BACKUP_BUCKET).remove(paths);
+    if (removeError) {
+      // Mantém os registros: a próxima faxina tenta de novo.
+      console.error("[backup] faxina: falha ao remover arquivos antigos:", removeError.message);
+      return;
+    }
     try {
       const offsite = offsiteFromEnv();
-      if (offsite) await removeOffsite(offsite, paths);
-    } catch {
+      if (offsite) {
+        const failed = await removeOffsite(offsite, paths);
+        if (failed > 0) {
+          console.error(`[backup] faxina: ${failed} cópia(s) externa(s) não foram removidas.`);
+        }
+      }
+    } catch (e) {
       // R2 mal configurado: o aviso já aparece no backup; a expiração do bucket limpa depois.
+      console.error("[backup] faxina: cópia externa indisponível:", (e as Error).message);
     }
   }
-  await db
+  const { error: deleteError } = await db
     .from("platform_backups")
     .delete()
     .in(
       "id",
       old.map((b) => b.id),
     );
+  if (deleteError) {
+    console.error("[backup] faxina: falha ao apagar registros antigos:", deleteError.message);
+  }
 }
 
 /**
@@ -201,6 +250,19 @@ async function applyRetention(db: Db, org: string) {
  */
 export async function runDailyBackups(budgetMs = 45_000) {
   const started = Date.now();
+  const result: { feitos: number; erros: number; pendentes: number; recusado?: string } = {
+    feitos: 0,
+    erros: 0,
+    pendentes: 0,
+  };
+  try {
+    requireBackupKey();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Chave de criptografia inválida.";
+    console.error("[backup] rotina diária recusada:", message);
+    result.recusado = message;
+    return result;
+  }
   const db = createAdminClient();
   const since = new Date(Date.now() - 20 * 3_600_000).toISOString();
   const [{ data: orgs }, { data: recent }] = await Promise.all([
@@ -213,7 +275,6 @@ export async function runDailyBackups(budgetMs = 45_000) {
       .gte("created_at", since),
   ]);
   const done = new Set((recent ?? []).map((r) => r.organization_id));
-  const result = { feitos: 0, erros: 0, pendentes: 0 };
   for (const o of orgs ?? []) {
     if (done.has(o.id)) continue;
     if (Date.now() - started > budgetMs) {
@@ -223,7 +284,8 @@ export async function runDailyBackups(budgetMs = 45_000) {
     try {
       await backupOrganization(o.id, "automatico");
       result.feitos++;
-    } catch {
+    } catch (e) {
+      console.error(`[backup] falha na gráfica ${o.id}:`, e instanceof Error ? e.message : e);
       result.erros++;
     }
   }

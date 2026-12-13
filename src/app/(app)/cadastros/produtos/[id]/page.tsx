@@ -18,6 +18,7 @@ import {
 } from "@/lib/catalog/pricing";
 import { formatCurrency, formatPercent } from "@/lib/format";
 import { bomUnitCost } from "@/lib/stock/cost";
+import { canSeeCosts } from "@/lib/stock/costs-visibility";
 import { UNIT_SHORT, formatQuantity, type Unit } from "@/lib/stock/units";
 import { createClient } from "@/lib/supabase/server";
 import { ProductFormDialog, type ProductRow } from "../product-form";
@@ -76,6 +77,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { membership } = await requireOrg("cadastros.ver");
   const canManage = can(membership.permissions, "cadastros.gerenciar");
+  const showCost = canSeeCosts(membership.permissions);
   const org = membership.organizationId;
   const supabase = await createClient();
 
@@ -131,7 +133,10 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
   >;
   for (const r of rulesRes.data ?? []) rules[r.channel] = r.adjustment_pct;
 
-  const materials = (materialsRes.data ?? []) as MaterialOption[];
+  // Sem permissão de custo, o custo médio nem chega à tela nem ao navegador.
+  const materials = ((materialsRes.data ?? []) as MaterialOption[]).map((m) =>
+    showCost ? m : { ...m, avg_cost: 0 },
+  );
   const materialById = new Map(materials.map((m) => [m.id, m]));
   const availability = new Map((availabilityRes.data ?? []).map((a) => [a.variant_id, a]));
 
@@ -324,10 +329,12 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
                   <div className="flex flex-wrap gap-1.5">
                     <Pill tone={v.bom.length ? "secondary" : "warning"}>
                       {v.bom.length
-                        ? `Custo insumos: ${formatCurrency(cost)}`
+                        ? showCost
+                          ? `Custo insumos: ${formatCurrency(cost)}`
+                          : "Com ficha técnica"
                         : "Sem ficha técnica"}
                     </Pill>
-                    {v.bom.length > 0 && (
+                    {showCost && v.bom.length > 0 && (
                       <Pill tone="success">{`Margem balcão: ${margin === null ? "—" : formatPercent(margin)}`}</Pill>
                     )}
                     {avail && (

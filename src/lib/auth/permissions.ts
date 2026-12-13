@@ -139,7 +139,7 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   gerenciar: "Gerenciar",
   alterar_preco: "Alterar preço de produto com ficha técnica",
   autorizar: "Liberar desconto acima do limite do vendedor",
-  cancelar: "Cancelar e devolver vendas concluídas",
+  cancelar: "Cancelar pedidos e vendas, e devolver vendas",
 };
 
 /** Ações além de Ver/Gerenciar: aparecem como opções próprias no perfil. */

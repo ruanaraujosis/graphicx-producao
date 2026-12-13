@@ -52,6 +52,7 @@ async function NovaVenda() {
       currentUserId={session.id}
       canDiscount={can(membership.permissions, "vendas.gerenciar")}
       canEditRecipePrice={can(membership.permissions, "pedidos.alterar_preco")}
+      canReceive={can(membership.permissions, "financeiro.gerenciar")}
       settings={{
         sellerMaxDiscount: s?.seller_max_discount ?? 15,
         managerMaxDiscount: s?.manager_max_discount ?? 30,

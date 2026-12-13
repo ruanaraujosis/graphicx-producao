@@ -7,6 +7,7 @@ import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { formatCurrency } from "@/lib/format";
 import { ilikeTerm, parseListParams } from "@/lib/list-params";
+import { canSeeCosts } from "@/lib/stock/costs-visibility";
 import { formatQuantity, type Unit } from "@/lib/stock/units";
 import { createClient } from "@/lib/supabase/server";
 import { MaterialFormDialog, type MaterialRow } from "./material-form";
@@ -29,6 +30,7 @@ export default function InsumosPage({ searchParams }: PageProps<"/cadastros/insu
 async function Insumos({ searchParams }: { searchParams: Params }) {
   const { membership } = await requireOrg(["cadastros.ver", "estoque.ver"]);
   const canManage = can(membership.permissions, "cadastros.gerenciar");
+  const showCost = canSeeCosts(membership.permissions);
   const { q, page, from, to } = parseListParams(await searchParams);
   const org = membership.organizationId;
 
@@ -63,8 +65,10 @@ async function Insumos({ searchParams }: { searchParams: Params }) {
   const supplierOptions = (suppliers ?? []).map((s) => ({ value: s.id, label: s.name }));
   const supplierName = new Map(supplierOptions.map((s) => [s.value, s.label]));
   const stockBy = new Map((stock ?? []).map((s) => [s.material_id, s]));
+  // Sem permissão de custo, o valor nem chega à tela.
   const rows = (data ?? []).map((m) => ({
     ...(m as MaterialRow & { avg_cost: number }),
+    avg_cost: showCost ? m.avg_cost : 0,
     stock: stockBy.get(m.id),
   }));
 
@@ -101,7 +105,7 @@ async function Insumos({ searchParams }: { searchParams: Params }) {
               <Pill tone="secondary">
                 {`Saldo: ${formatQuantity(r.stock?.available ?? 0, r.unit)}`}
               </Pill>
-              <Pill>{`Custo: ${formatCurrency(r.avg_cost)}/${r.unit}`}</Pill>
+              {showCost && <Pill>{`Custo: ${formatCurrency(r.avg_cost)}/${r.unit}`}</Pill>}
               {status(r)}
             </>
           ),
@@ -121,10 +125,14 @@ async function Insumos({ searchParams }: { searchParams: Params }) {
             cell: (r) => formatQuantity(r.stock?.available ?? 0, r.unit as Unit),
           },
           { header: "Mínimo", cell: (r) => formatQuantity(r.min_stock, r.unit as Unit) },
-          {
-            header: "Custo médio",
-            cell: (r) => `${formatCurrency(r.avg_cost)}/${r.unit}`,
-          },
+          ...(showCost
+            ? [
+                {
+                  header: "Custo médio",
+                  cell: (r: (typeof rows)[number]) => `${formatCurrency(r.avg_cost)}/${r.unit}`,
+                },
+              ]
+            : []),
           {
             header: "Fornecedor",
             cell: (r) => (r.supplier_id ? (supplierName.get(r.supplier_id) ?? "—") : "—"),

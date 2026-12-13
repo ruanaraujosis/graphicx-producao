@@ -39,7 +39,7 @@ async function Documento({ params }: { params: PageProps<"/imprimir/vendas/[id]"
     supabase
       .from("orders")
       .select(
-        "id, number, status, channel, kind, customer_name, customer_phone, seller_id, subtotal, discount, discount_percent, shipping, total, notes, cancel_reason, sold_at, created_at, payment_methods(name), receivables(status, due_date), customers(name, legal_name, document, phone, whatsapp, email, cep, street, number, complement, district, city, state), order_items(id, description, complement, quantity, unit_price, position, product_variants(sku, product_id))",
+        "id, number, status, channel, kind, customer_name, customer_phone, seller_id, subtotal, discount, discount_percent, shipping, total, notes, sold_at, created_at, payment_methods(name), receivables(status, due_date), customers(name, legal_name, document, phone, whatsapp, email, cep, street, number, complement, district, city, state), order_items(id, description, complement, quantity, unit_price, position, product_variants(sku, product_id))",
       )
       .eq("organization_id", org)
       .eq("id", id)
@@ -262,9 +262,8 @@ async function Documento({ params }: { params: PageProps<"/imprimir/vendas/[id]"
             <p className="whitespace-pre-line">{order.notes}</p>
           </section>
         )}
-        {cancelled && order.cancel_reason && (
-          <p className="mt-2 font-semibold">Venda cancelada: {order.cancel_reason}</p>
-        )}
+        {/* O motivo do cancelamento é só da equipe: não sai na impressão. */}
+        {cancelled && <p className="mt-2 font-semibold">Venda cancelada</p>}
 
         <section className="mt-14 grid grid-cols-2 gap-10 text-center text-[10pt]">
           <div>

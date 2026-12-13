@@ -100,7 +100,7 @@ select results_eq(
   $$ values ('venda'::text, '00000000-0000-0000-0000-0000000009a1'::uuid, 100.00::numeric, 10.00::numeric,
              10.00::numeric, 90.00::numeric, 'vendido'::text, true) $$,
   'venda com 10%: preço do cadastro, vendedor e 1ª compra');
-select is((select status from public.receivables where order_id = :'venda1'), 'recebido', 'pago agora: recebido');
+select is((select status from public.receivables where order_id = :'venda1'), 'aberto', 'pago agora, mas sem financeiro.gerenciar: conta em aberto');
 
 -- ---------------------------------------------------------------------------
 -- Gerente libera até 30%, uma vez.

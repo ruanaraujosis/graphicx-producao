@@ -5,6 +5,7 @@ import { Pill } from "@/components/kit/data-list";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatPhone } from "@/lib/documents";
 import { formatCurrency } from "@/lib/format";
+import { canSeeCosts } from "@/lib/stock/costs-visibility";
 import { formatQuantity, type Unit } from "@/lib/stock/units";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,6 +29,7 @@ async function Compras() {
   const { membership } = await requireOrg("estoque.ver");
   const supabase = await createClient();
   const org = membership.organizationId;
+  const showCost = canSeeCosts(membership.permissions);
   const [itemsRes, suppliersRes] = await Promise.all([
     supabase
       .from("material_stock")
@@ -47,7 +49,8 @@ async function Compras() {
     );
     return <LoadError what="os insumos abaixo do mínimo" />;
   }
-  const items = itemsRes.data;
+  // Sem permissão de custo, o custo médio nem chega à tela (a estimativa some junto).
+  const items = itemsRes.data?.map((i) => (showCost ? i : { ...i, avg_cost: 0 }));
   const suppliers = suppliersRes.data;
   const supplierById = new Map((suppliers ?? []).map((s) => [s.id, s]));
 
@@ -91,7 +94,7 @@ async function Compras() {
                   </p>
                 )}
               </div>
-              <Pill tone="accent">{`Estimado: ${formatCurrency(total)}`}</Pill>
+              {showCost && <Pill tone="accent">{`Estimado: ${formatCurrency(total)}`}</Pill>}
             </div>
             <ul className="divide-y">
               {list.map((i) => (

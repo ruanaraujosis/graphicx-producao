@@ -49,6 +49,11 @@ select throws_ok(
   '42501', null, 'sem pedidos.cancelar não devolve');
 reset role;
 
+-- Atendimento não tem financeiro.gerenciar: a venda A fica em aberto e o
+-- financeiro dá a baixa.
+update public.receivables set status = 'recebido', received_at = current_date
+ where order_id = :'venda_a';
+
 select is((select on_hand from public.stock_balances where variant_id = '40000000-0000-0000-0000-0000000009d1'),
   85::numeric, 'estoque depois das vendas: 100 - 10 - 5');
 

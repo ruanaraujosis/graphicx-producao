@@ -6,6 +6,7 @@ import { LoadError } from "@/components/kit/load-error";
 import { StatCard } from "@/components/kit/stat-card";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatCurrency } from "@/lib/format";
+import { canSeeCosts } from "@/lib/stock/costs-visibility";
 import { formatQuantity, type Unit } from "@/lib/stock/units";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,13 +36,15 @@ async function Insumos() {
     console.error("[estoque] insumos indisponíveis", error.message);
     return <LoadError what="os insumos e o estoque" />;
   }
-  const rows = data ?? [];
+  const showCost = canSeeCosts(membership.permissions);
+  // Sem permissão de custo, custo médio e valor em estoque nem chegam à tela.
+  const rows = (data ?? []).map((r) => (showCost ? r : { ...r, avg_cost: 0, stock_value: 0 }));
   const belowMin = rows.filter((r) => r.below_min).length;
   const totalValue = rows.reduce((sum, r) => sum + Number(r.stock_value), 0);
 
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={showCost ? "grid gap-3 sm:grid-cols-3" : "grid gap-3 sm:grid-cols-2"}>
         <StatCard icon={Boxes} tone="teal" value={rows.length} label="Insumos ativos" />
         <StatCard
           icon={AlertTriangle}
@@ -49,12 +52,14 @@ async function Insumos() {
           value={belowMin}
           label="Abaixo do mínimo"
         />
-        <StatCard
-          icon={Wallet}
-          tone="primary"
-          value={formatCurrency(totalValue)}
-          label="Valor em estoque (custo médio)"
-        />
+        {showCost && (
+          <StatCard
+            icon={Wallet}
+            tone="primary"
+            value={formatCurrency(totalValue)}
+            label="Valor em estoque (custo médio)"
+          />
+        )}
       </div>
 
       <DataList
@@ -63,7 +68,8 @@ async function Insumos() {
         empty="Nenhum insumo cadastrado. Cadastre em Cadastros → Insumos e lance a primeira entrada."
         card={{
           title: (r) => r.name,
-          subtitle: (r) => `Custo médio ${formatCurrency(r.avg_cost)}/${r.unit}`,
+          subtitle: (r) =>
+            showCost ? `Custo médio ${formatCurrency(r.avg_cost)}/${r.unit}` : r.unit,
           extra: (r) => (
             <>
               <Pill tone={r.below_min ? "danger" : "secondary"}>
@@ -97,8 +103,18 @@ async function Insumos() {
             header: "Mínimo",
             cell: (r) => (r.min_stock ? formatQuantity(r.min_stock, r.unit as Unit) : "—"),
           },
-          { header: "Custo médio", cell: (r) => `${formatCurrency(r.avg_cost)}/${r.unit}` },
-          { header: "Valor", cell: (r) => formatCurrency(r.stock_value) },
+          ...(showCost
+            ? [
+                {
+                  header: "Custo médio",
+                  cell: (r: (typeof rows)[number]) => `${formatCurrency(r.avg_cost)}/${r.unit}`,
+                },
+                {
+                  header: "Valor",
+                  cell: (r: (typeof rows)[number]) => formatCurrency(r.stock_value),
+                },
+              ]
+            : []),
           {
             header: "Situação",
             cell: (r) =>

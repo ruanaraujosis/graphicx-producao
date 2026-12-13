@@ -1066,6 +1066,7 @@ export type Database = {
           shipping: number;
           total: number;
           notes: string | null;
+          internal_notes: string | null;
           tracking_code: string | null;
           external_id: string | null;
           cancel_reason: string | null;
@@ -1118,6 +1119,7 @@ export type Database = {
           shipping?: number;
           total?: number;
           notes?: string | null;
+          internal_notes?: string | null;
           tracking_code?: string | null;
           external_id?: string | null;
           cancel_reason?: string | null;
@@ -1170,6 +1172,7 @@ export type Database = {
           shipping?: number;
           total?: number;
           notes?: string | null;
+          internal_notes?: string | null;
           tracking_code?: string | null;
           external_id?: string | null;
           cancel_reason?: string | null;
@@ -3573,11 +3576,17 @@ export type Database = {
         Returns: undefined;
       };
       create_order: {
-        Args: { p_org: string; p_status: Database["public"]["Enums"]["order_status"]; p_fields: Json; p_items: Json };
+        Args: {
+          p_org: string;
+          p_status: Database["public"]["Enums"]["order_status"];
+          p_fields: Json;
+          p_items: Json;
+          p_authorization?: string;
+        };
         Returns: string;
       };
       update_order: {
-        Args: { p_order: string; p_fields: Json; p_items: Json };
+        Args: { p_order: string; p_fields: Json; p_items: Json; p_authorization?: string };
         Returns: undefined;
       };
       save_order_items: {

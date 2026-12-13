@@ -5,6 +5,7 @@ import { DataList, Pagination, Pill } from "@/components/kit/data-list";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { parseListParams } from "@/lib/list-params";
+import { canSeeCosts } from "@/lib/stock/costs-visibility";
 import {
   MOVEMENT_LABELS,
   UNIT_SHORT,
@@ -62,12 +63,14 @@ async function Movimentacoes({ searchParams }: { searchParams: Params }) {
   if (peopleError) console.error("[estoque/movimentacoes] autores", peopleError.message);
   const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name]));
 
+  const showCost = canSeeCosts(membership.permissions);
   const rows = (data ?? []).map((m) => {
     const unit = (m.materials?.unit ?? "un") as Unit;
     const delta = onHandDelta(m.type, m.quantity);
     const signed = m.type === "reserva" || m.type === "liberacao" ? m.quantity : delta;
     return {
       ...m,
+      unit_cost: showCost ? m.unit_cost : null,
       item:
         m.materials?.name ??
         (m.product_variants ? `${m.product_variants.sku} · ${m.product_variants.name}` : "—"),
@@ -106,11 +109,17 @@ async function Movimentacoes({ searchParams }: { searchParams: Params }) {
             cell: (r) => <Pill tone={TONE[r.type]}>{MOVEMENT_LABELS[r.type]}</Pill>,
           },
           { header: "Quantidade", cell: (r) => r.amount },
-          {
-            header: "Custo",
-            cell: (r) =>
-              r.unit_cost === null ? "—" : `${formatCurrency(r.unit_cost)}/${UNIT_SHORT[r.unit]}`,
-          },
+          ...(showCost
+            ? [
+                {
+                  header: "Custo",
+                  cell: (r: (typeof rows)[number]) =>
+                    r.unit_cost === null
+                      ? "—"
+                      : `${formatCurrency(r.unit_cost)}/${UNIT_SHORT[r.unit]}`,
+                },
+              ]
+            : []),
           { header: "Motivo", cell: (r) => r.note ?? "—" },
           { header: "Quem", cell: (r) => r.author },
         ]}

@@ -93,6 +93,11 @@ export function canSetStatus(
   if (from === to) return false;
   // Vendido só pela venda (create_sale); sai dele só por cancelar/devolver.
   if (from === "vendido" || to === "vendido") return false;
+  // Cancelar pedido, voltar pedido para orçamento (solta o estoque) ou reabrir um
+  // cancelado: pedidos.cancelar. Orçamento recusado não conta.
+  const live = from !== "orcamento" && from !== "cancelado";
+  const cancels = from === "cancelado" || (live && (to === "cancelado" || to === "orcamento"));
+  if (cancels && !can(permissions, "pedidos.cancelar")) return false;
   if (can(permissions, "pedidos.gerenciar")) return true;
   const restricted = (s: OrderStatus) => s === "orcamento" || s === "cancelado";
   if (restricted(from) || restricted(to)) return false;

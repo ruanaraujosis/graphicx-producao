@@ -117,7 +117,7 @@ const WRONG = "Usuário ou senha do gerente incorretos.";
  * Nenhuma senha é guardada nem registrada.
  */
 export async function authorizeDiscount(input: unknown): Promise<AuthorizeResult> {
-  const { membership } = await requireOrg("vendas.gerenciar");
+  const { membership } = await requireOrg(["vendas.gerenciar", "pedidos.gerenciar"]);
   const parsed = authorizeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? WRONG };
   const v = parsed.data;
