@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
 
   // Pela sessão (RLS): pedidos da gráfica ativa.
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("orders")
     .select(
       "id, number, shop_id, external_id, package_number, tracking_code, shipment_arranged_at, external_status",
@@ -57,6 +57,10 @@ export async function GET(request: NextRequest) {
     .eq("organization_id", membership.organizationId)
     .eq("channel", "shopee")
     .in("id", ids);
+  if (error) {
+    console.error("[shopee/etiquetas] leitura dos pedidos falhou", error.message);
+    return problem("Não foi possível carregar os pedidos. Tente de novo em instantes.", 500);
+  }
   const canArrange = can(membership.permissions, "expedicao.gerenciar");
   const arranged = (o: { shipment_arranged_at: string | null; external_status: string | null }) =>
     Boolean(o.shipment_arranged_at) || ["PROCESSED", "SHIPPED"].includes(o.external_status ?? "");
@@ -78,7 +82,14 @@ export async function GET(request: NextRequest) {
   const failures: string[] = [];
   const byShop = Map.groupBy(orders, (o) => o.shop_id!);
   for (const [shopId, list] of byShop) {
-    const shop = await loadShop(shopId);
+    const shop = await loadShop(shopId).catch((e: unknown) => {
+      console.error("[shopee/etiquetas] loja não carregada", e instanceof Error ? e.message : e);
+      return undefined;
+    });
+    if (shop === undefined) {
+      failures.push(...list.map((o) => `#${o.number}: não foi possível carregar a loja`));
+      continue;
+    }
     if (!shop || shop.status !== "conectada") {
       failures.push(...list.map((o) => `#${o.number}: loja desconectada`));
       continue;
@@ -94,7 +105,9 @@ export async function GET(request: NextRequest) {
           const tracking = await getTrackingNumber(config, creds, ref, { onLog }).catch(() => null);
           o.tracking_code = tracking ?? o.tracking_code;
           o.shipment_arranged_at = new Date().toISOString();
-          await admin()
+          // O envio já foi organizado na Shopee: uma falha aqui não deve virar erro do
+          // pedido, mas também não pode passar em silêncio.
+          const { error: saveError } = await admin()
             .from("orders")
             .update({
               shipment_arranged_at: o.shipment_arranged_at,
@@ -102,6 +115,12 @@ export async function GET(request: NextRequest) {
               ...(tracking ? { tracking_code: tracking.slice(0, 60) } : {}),
             })
             .eq("id", o.id);
+          if (saveError)
+            console.error(
+              "[shopee/etiquetas] envio organizado, mas não gravado",
+              o.id,
+              saveError.message,
+            );
         } catch (e) {
           failures.push(
             `#${o.number}: ${e instanceof Error ? e.message : "não foi possível organizar o envio"}`,

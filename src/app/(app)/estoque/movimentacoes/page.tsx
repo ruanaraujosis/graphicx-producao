@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { DataList, Pagination, Pill } from "@/components/kit/data-list";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatCurrency, formatDateTime } from "@/lib/format";
@@ -39,7 +40,7 @@ async function Movimentacoes({ searchParams }: { searchParams: Params }) {
   const { membership } = await requireOrg("estoque.ver");
   const { page, from, to } = parseListParams(await searchParams);
   const supabase = await createClient();
-  const { data, count } = await supabase
+  const { data, count, error } = await supabase
     .from("stock_movements")
     .select(
       "id, type, quantity, unit_cost, reason, reference, created_by, created_at, materials(name, unit), product_variants(sku, name)",
@@ -49,10 +50,16 @@ async function Movimentacoes({ searchParams }: { searchParams: Params }) {
     .order("created_at", { ascending: false })
     .range(from, to);
 
+  if (error) {
+    console.error("[estoque/movimentacoes] indisponível", error.message);
+    return <LoadError what="as movimentações" />;
+  }
+
   const authorIds = [...new Set((data ?? []).map((m) => m.created_by).filter(Boolean))] as string[];
-  const { data: people } = authorIds.length
+  const { data: people, error: peopleError } = authorIds.length
     ? await supabase.from("profiles").select("id, full_name").in("id", authorIds)
     : { data: [] };
+  if (peopleError) console.error("[estoque/movimentacoes] autores", peopleError.message);
   const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name]));
 
   const rows = (data ?? []).map((m) => {

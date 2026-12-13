@@ -38,11 +38,13 @@ export function logger(
 }
 
 export async function loadShop(shopId: string) {
-  const { data } = await admin()
+  const { data, error } = await admin()
     .from("marketplace_shops")
     .select("*")
     .eq("id", shopId)
     .maybeSingle();
+  // Falha de consulta não é "loja inexistente": quem chama não pode tratá-la como desconectada.
+  if (error) throw new Error(`Não foi possível carregar a loja: ${error.message}`);
   return data;
 }
 

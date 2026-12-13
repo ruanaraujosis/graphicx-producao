@@ -23,10 +23,11 @@ export async function POST() {
     return json({ error: "Muitas tentativas. Espere alguns minutos." }, 429);
   const db = createAdminClient();
   // Faxina dos pareamentos vencidos.
-  await db
+  const { error: cleanupError } = await db
     .from("tv_pairings")
     .delete()
     .lt("expires_at", new Date(Date.now() - 3_600_000).toISOString());
+  if (cleanupError) console.error("[tv/pareamento] faxina falhou", cleanupError.message);
 
   const secret = newPairingSecret();
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -48,24 +49,34 @@ export async function GET(request: Request) {
   if (!(await allowed("tv-espera", 400))) return json({ error: "Muitas tentativas." }, 429);
 
   const db = createAdminClient();
-  const { data: pairing } = await db
+  const { data: pairing, error: pairingError } = await db
     .from("tv_pairings")
     .select("id, device_id, expires_at, linked_at")
     .eq("secret_hash", hashPairingSecret(secret))
     .maybeSingle();
+  // Falha do banco não é "expirada": a TV continua esperando e pergunta de novo.
+  if (pairingError) {
+    console.error("[tv/pareamento] leitura falhou", pairingError.message);
+    return json({ error: "Instabilidade passageira. Tentando de novo." }, 503);
+  }
   if (!pairing) return json({ status: "expirada" });
   if (!pairing.device_id) {
     return json({
       status: new Date(pairing.expires_at).getTime() < Date.now() ? "expirada" : "aguardando",
     });
   }
-  const { data: device } = await db
+  const { data: device, error: deviceError } = await db
     .from("tv_devices")
     .select("token, revoked_at")
     .eq("id", pairing.device_id)
     .maybeSingle();
+  if (deviceError) {
+    console.error("[tv/pareamento] leitura da TV falhou", deviceError.message);
+    return json({ error: "Instabilidade passageira. Tentando de novo." }, 503);
+  }
   // Uso único: depois de entregar o endereço, o pareamento some.
-  await db.from("tv_pairings").delete().eq("id", pairing.id);
+  const { error: deleteError } = await db.from("tv_pairings").delete().eq("id", pairing.id);
+  if (deleteError) console.error("[tv/pareamento] pareamento não removido", deleteError.message);
   if (!device || device.revoked_at) return json({ status: "expirada" });
   return json({ status: "conectada", url: `/tv/${device.token}` });
 }

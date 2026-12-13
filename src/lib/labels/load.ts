@@ -40,13 +40,15 @@ export function toTemplate(row: {
 
 /** Modelos da gráfica para o tipo (o padrão primeiro). */
 export async function listTemplates(db: Db, orgId: string, kind: LabelKind) {
-  const { data } = await db
+  const { data, error } = await db
     .from("label_templates")
     .select("id, kind, name, width_mm, height_mm, elements, background_path, is_default")
     .eq("organization_id", orgId)
     .eq("kind", kind)
     .order("is_default", { ascending: false })
     .order("name");
+  // Sem lançar, a falha viraria "sem modelos" e a etiqueta sairia no modelo embutido.
+  if (error) throw new Error(`Não foi possível carregar os modelos de etiqueta: ${error.message}`);
   return (data ?? []).map((r) => ({ ...toTemplate(r), is_default: r.is_default }));
 }
 
@@ -68,7 +70,8 @@ export async function templateImageUrls(db: Db, template: LabelTemplate) {
     ...template.elements.flatMap((e) => (e.type === "image" && e.path ? [e.path] : [])),
   ].filter((p): p is string => Boolean(p));
   if (!paths.length) return {} as Record<string, string>;
-  const { data } = await db.storage.from(LABEL_BUCKET).createSignedUrls(paths, 60 * 60);
+  const { data, error } = await db.storage.from(LABEL_BUCKET).createSignedUrls(paths, 60 * 60);
+  if (error) throw new Error(`Não foi possível carregar as imagens da etiqueta: ${error.message}`);
   return Object.fromEntries(
     (data ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl]] : [])),
   ) as Record<string, string>;

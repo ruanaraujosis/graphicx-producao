@@ -129,14 +129,19 @@ export async function moveBoostItem(id: string, direction: "up" | "down"): Promi
   const { membership } = await requireOrg("marketing.gerenciar");
   if (!UUID.test(id)) return { ok: false, error: "Item inválido." };
   const supabase = await createClient();
-  const { data: item } = await supabase
+  const { data: item, error: itemError } = await supabase
     .from("marketplace_boost_items")
     .select("id, shop_id, position")
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
+  if (itemError)
+    return {
+      ok: false,
+      error: dbErrorMessage(itemError, { fallback: "Não foi possível mudar a prioridade." }),
+    };
   if (!item) return { ok: false, error: "Item não encontrado." };
-  const { data: neighbor } = await supabase
+  const { data: neighbor, error: neighborError } = await supabase
     .from("marketplace_boost_items")
     .select("id, position")
     .eq("shop_id", item.shop_id)
@@ -144,15 +149,39 @@ export async function moveBoostItem(id: string, direction: "up" | "down"): Promi
     .order("position", { ascending: direction === "down" })
     .limit(1)
     .maybeSingle();
+  if (neighborError)
+    return {
+      ok: false,
+      error: dbErrorMessage(neighborError, { fallback: "Não foi possível mudar a prioridade." }),
+    };
   if (!neighbor) return { ok: true, message: "Já está na ponta da lista." };
-  await supabase
+  const first = await supabase
     .from("marketplace_boost_items")
     .update({ position: neighbor.position })
     .eq("id", item.id);
-  await supabase
+  if (first.error)
+    return {
+      ok: false,
+      error: dbErrorMessage(first.error, { fallback: "Não foi possível mudar a prioridade." }),
+    };
+  const second = await supabase
     .from("marketplace_boost_items")
     .update({ position: item.position })
     .eq("id", neighbor.id);
+  if (second.error) {
+    // Desfaz a primeira troca para não deixar dois itens na mesma posição.
+    await supabase
+      .from("marketplace_boost_items")
+      .update({ position: item.position })
+      .eq("id", item.id)
+      .then(({ error }) => {
+        if (error) console.error("[marketing] não foi possível desfazer a troca", error.message);
+      });
+    return {
+      ok: false,
+      error: dbErrorMessage(second.error, { fallback: "Não foi possível mudar a prioridade." }),
+    };
+  }
   revalidatePath(PAGE);
   return { ok: true, message: "Prioridade atualizada." };
 }

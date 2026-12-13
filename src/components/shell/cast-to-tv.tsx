@@ -37,8 +37,12 @@ export function CastToTv({ canConnect }: { canConnect: boolean }) {
   const [connecting, startConnect] = useTransition();
 
   async function load() {
-    const list = await listCastTargets();
-    setTargets(list);
+    try {
+      setTargets(await listCastTargets());
+    } catch {
+      setTargets([]);
+      toast.error("Não foi possível carregar as TVs. Tente de novo.");
+    }
   }
 
   async function play(target: Target, next: TvScreen | null) {

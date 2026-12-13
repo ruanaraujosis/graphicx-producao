@@ -7,7 +7,7 @@ export type StockItemOption = { value: string; label: string; hint?: string; onH
 /** Opções dos diálogos de estoque: insumos e variações (com e sem ficha técnica), com o saldo. */
 export async function stockDialogOptions(organizationId: string) {
   const supabase = await createClient();
-  const [{ data: materials }, { data: variants }, { data: balances }] = await Promise.all([
+  const [materialsRes, variantsRes, balancesRes] = await Promise.all([
     supabase
       .from("materials")
       .select("id, name, sku, unit")
@@ -25,6 +25,14 @@ export async function stockDialogOptions(organizationId: string) {
       .select("material_id, variant_id, on_hand")
       .eq("organization_id", organizationId),
   ]);
+  const failed = materialsRes.error ?? variantsRes.error ?? balancesRes.error;
+  if (failed) {
+    console.error("[estoque] opções dos diálogos indisponíveis", failed.message);
+    return { items: [], consumable: [], failed: true as const };
+  }
+  const { data: materials } = materialsRes;
+  const { data: variants } = variantsRes;
+  const { data: balances } = balancesRes;
   const onHand = new Map(
     (balances ?? []).map((b) => [b.material_id ?? b.variant_id, Number(b.on_hand)]),
   );
@@ -52,5 +60,5 @@ export async function stockDialogOptions(organizationId: string) {
       label: `${v.products?.name ?? ""} — ${v.sku} (${v.name})`,
     }));
 
-  return { items, consumable };
+  return { items, consumable, failed: false as const };
 }

@@ -30,10 +30,18 @@ export function isTvToken(token: string) {
   return /^[A-Za-z0-9_-]{32,64}$/.test(token);
 }
 
-/** Tudo o que a TV mostra, numa consulta só (o banco valida o token e a revogação). */
+/**
+ * Tudo o que a TV mostra, numa consulta só (o banco valida o token e a revogação).
+ * Devolve null só quando o servidor confirma que o token não vale (inexistente ou
+ * revogado); falha de banco lança, para a TV manter o link salvo e tentar de novo.
+ */
 export async function loadTvSnapshot(token: string): Promise<TvSnapshot | null> {
   if (!isTvToken(token)) return null;
   const { data, error } = await createAdminClient().rpc("tv_snapshot", { p_token: token });
-  if (error || !data) return null;
+  if (error) {
+    console.error("[tv] tv_snapshot falhou", error.code ?? "", error.message);
+    throw new Error("Painel da TV indisponível no momento.");
+  }
+  if (!data) return null;
   return data as unknown as TvSnapshot;
 }

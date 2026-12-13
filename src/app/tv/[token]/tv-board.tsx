@@ -32,6 +32,7 @@ type Screen = { key: string; title: string; icon: typeof Factory; render: () => 
 export function TvBoard({ token, initial }: { token: string; initial: TvSnapshot }) {
   const [data, setData] = useState(initial);
   const [offline, setOffline] = useState(false);
+  const [commandOffline, setCommandOffline] = useState(false);
   const [index, setIndex] = useState(0);
   const [now, setNow] = useState<Date | null>(null);
 
@@ -81,8 +82,10 @@ export function TvBoard({ token, initial }: { token: string; initial: TvSnapshot
         setCast((prev) =>
           prev.screen === c.screen && prev.by === c.by ? prev : { screen: c.screen, by: c.by },
         );
+        setCommandOffline(false);
       } catch {
-        // Sem conexão: o aviso aparece na próxima atualização dos dados.
+        // Sem conexão: mostra o aviso até a próxima consulta dar certo.
+        setCommandOffline(true);
       }
     }, CAST_POLL_MS);
     return () => clearInterval(id);
@@ -142,7 +145,7 @@ export function TvBoard({ token, initial }: { token: string; initial: TvSnapshot
             Reproduzindo{cast.by ? ` — enviado por ${cast.by}` : ""}
           </span>
         )}
-        {offline && (
+        {(offline || commandOffline) && (
           <span className="ml-auto rounded-full bg-destructive px-4 py-1 text-lg font-semibold text-destructive-foreground">
             Sem conexão — mostrando os últimos dados
           </span>

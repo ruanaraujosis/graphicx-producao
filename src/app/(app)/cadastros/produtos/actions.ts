@@ -225,32 +225,18 @@ export async function saveBom(variantId: string, raw: unknown): Promise<ActionRe
   if (!owned) return { ok: false, error: "Variação não encontrada." };
   const parsed = bomSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
-  const { supabase, membership, variant } = owned;
+  const { supabase, variant } = owned;
 
-  const { error: deleteError } = await supabase
-    .from("bom_items")
-    .delete()
-    .eq("variant_id", variant.id);
-  if (deleteError) {
+  // Troca numa transação só: se a gravação falhar, a ficha antiga continua.
+  const { error } = await supabase.rpc("replace_bom", {
+    p_variants: [variant.id],
+    p_items: parsed.data,
+  });
+  if (error) {
     return {
       ok: false,
-      error: dbErrorMessage(deleteError, { fallback: "Não foi possível salvar a ficha." }),
+      error: dbErrorMessage(error, { fallback: "Não foi possível salvar a ficha." }),
     };
-  }
-  if (parsed.data.length) {
-    const { error } = await supabase.from("bom_items").insert(
-      parsed.data.map((item) => ({
-        organization_id: membership.organizationId,
-        variant_id: variant.id,
-        ...item,
-      })),
-    );
-    if (error) {
-      return {
-        ok: false,
-        error: dbErrorMessage(error, { fallback: "Não foi possível salvar a ficha." }),
-      };
-    }
   }
 
   revalidatePath(productPath(variant.product_id));
@@ -270,9 +256,9 @@ export async function copyBom(
     .min(1, "Escolha ao menos uma variação.")
     .safeParse(toVariantIds);
   if (!targets.success) return { ok: false, error: targets.error.issues[0].message };
-  const { supabase, membership, variant } = owned;
+  const { supabase, variant } = owned;
 
-  const [{ data: items }, { data: siblings }] = await Promise.all([
+  const [itemsRes, siblingsRes] = await Promise.all([
     supabase
       .from("bom_items")
       .select("material_id, quantity, waste_pct")
@@ -283,25 +269,18 @@ export async function copyBom(
       .eq("product_id", variant.product_id)
       .in("id", targets.data),
   ]);
-  const ids = (siblings ?? []).map((s) => s.id).filter((id) => id !== variant.id);
-  if (!items?.length) return { ok: false, error: "A ficha de origem está vazia." };
-  if (!ids.length) return { ok: false, error: "Nenhuma variação de destino válida." };
-
-  const { error: deleteError } = await supabase.from("bom_items").delete().in("variant_id", ids);
-  if (deleteError)
+  const readError = itemsRes.error ?? siblingsRes.error;
+  if (readError)
     return {
       ok: false,
-      error: dbErrorMessage(deleteError, { fallback: "Não foi possível copiar." }),
+      error: dbErrorMessage(readError, { fallback: "Não foi possível copiar." }),
     };
-  const { error } = await supabase.from("bom_items").insert(
-    ids.flatMap((id) =>
-      items.map((item) => ({
-        organization_id: membership.organizationId,
-        variant_id: id,
-        ...item,
-      })),
-    ),
-  );
+  const items = itemsRes.data ?? [];
+  const ids = (siblingsRes.data ?? []).map((s) => s.id).filter((id) => id !== variant.id);
+  if (!items.length) return { ok: false, error: "A ficha de origem está vazia." };
+  if (!ids.length) return { ok: false, error: "Nenhuma variação de destino válida." };
+
+  const { error } = await supabase.rpc("replace_bom", { p_variants: ids, p_items: items });
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível copiar." }) };
 

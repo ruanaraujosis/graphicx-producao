@@ -3,6 +3,7 @@ import { MonitorX } from "lucide-react";
 import { Suspense } from "react";
 import { loadTvSnapshot } from "./data";
 import { ForgetTv } from "./forget-tv";
+import { RetryTv } from "./retry-tv";
 import { TvBoard } from "./tv-board";
 
 export const metadata: Metadata = {
@@ -24,7 +25,17 @@ export default function TvPage({ params }: PageProps<"/tv/[token]">) {
 
 async function Painel({ params }: { params: PageProps<"/tv/[token]">["params"] }) {
   const { token } = await params;
-  const snapshot = await loadTvSnapshot(token);
+  let snapshot;
+  try {
+    snapshot = await loadTvSnapshot(token);
+  } catch (e) {
+    console.error(
+      "[tv] painel não carregado; tentando de novo",
+      e instanceof Error ? e.message : e,
+    );
+    // Falha passageira do banco: não apaga o link salvo; tenta de novo sozinha.
+    return <RetryTv />;
+  }
   if (!snapshot) {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-8 text-center">

@@ -14,6 +14,12 @@ export function apiError(status: number, codigo: string, mensagem: string, heade
   return Response.json({ erro: { codigo, mensagem } }, { status, headers });
 }
 
+/** Falha de banco na API: registra o contexto (sem dados do cliente) e responde 500. */
+export function apiDbError(contexto: string, error: { code?: string; message?: string }) {
+  console.error(`[api/v1] ${contexto}: falha no banco`, error.code ?? "", error.message ?? "");
+  return apiError(500, "erro_interno", "Erro interno ao consultar os dados. Tente de novo.");
+}
+
 /**
  * Confere a chave (hash), o escopo e o limite de 60/min. Devolve o contexto ou a
  * resposta de erro. Toda consulta seguinte filtra por organizationId.
@@ -31,11 +37,17 @@ export async function authenticateApi(
     );
   }
   const db = createAdminClient();
-  const { data: key } = await db
+  const { data: key, error: keyError } = await db
     .from("api_keys")
     .select("id, organization_id, scopes, revoked_at, last_used_at")
     .eq("key_hash", hashApiKey(token))
     .maybeSingle();
+  if (keyError) {
+    console.error("[api/v1] consulta da chave: falha no banco", keyError.code ?? "");
+    return apiError(503, "indisponivel", "Serviço indisponível. Tente de novo em instantes.", {
+      "Retry-After": "5",
+    });
+  }
   if (!key || key.revoked_at) {
     return apiError(401, "nao_autorizado", "Chave inválida ou revogada.");
   }
@@ -55,7 +67,11 @@ export async function authenticateApi(
   }
   // Último uso: no máximo uma escrita por minuto por chave.
   if (!key.last_used_at || Date.now() - Date.parse(key.last_used_at) > 60_000) {
-    await db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id);
+    const { error: usedError } = await db
+      .from("api_keys")
+      .update({ last_used_at: new Date().toISOString() })
+      .eq("id", key.id);
+    if (usedError) console.error("[api/v1] last_used_at não gravado", usedError.code ?? "");
   }
   return { organizationId: key.organization_id, keyId: key.id, db };
 }

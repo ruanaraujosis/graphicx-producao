@@ -19,19 +19,22 @@ export async function createTemplate(kind: LabelKind, fromId: string | null) {
   const supabase = await createClient();
   let base = BUILTIN_TEMPLATES[kind];
   if (fromId && UUID.test(fromId)) {
-    const { data } = await supabase
+    const { data, error: baseError } = await supabase
       .from("label_templates")
       .select("id, kind, name, width_mm, height_mm, elements, background_path")
       .eq("id", fromId)
       .eq("organization_id", membership.organizationId)
       .maybeSingle();
+    if (baseError) throw new Error("Não foi possível ler o modelo de origem. Tente de novo.");
     if (data) base = toTemplate(data);
   }
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from("label_templates")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", membership.organizationId)
     .eq("kind", kind);
+  // Sem a contagem, o primeiro modelo não viraria o padrão.
+  if (countError) throw new Error("Não foi possível criar o modelo. Tente de novo.");
   const { data, error } = await supabase
     .from("label_templates")
     .insert({
@@ -47,7 +50,10 @@ export async function createTemplate(kind: LabelKind, fromId: string | null) {
     })
     .select("id")
     .single();
-  if (error || !data) return;
+  if (error || !data) {
+    console.error("[etiquetas] criar modelo falhou", error?.code ?? "sem linha");
+    throw new Error("Não foi possível criar o modelo. Tente de novo.");
+  }
   revalidatePath(PAGE);
   redirect(`${PAGE}/${data.id}`);
 }
@@ -59,13 +65,15 @@ export async function saveTemplate(id: string, input: unknown): Promise<ActionRe
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Confira o modelo." };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data: rows, error } = await supabase
     .from("label_templates")
     .update(parsed.data)
     .eq("id", id)
-    .eq("organization_id", membership.organizationId);
+    .eq("organization_id", membership.organizationId)
+    .select("id");
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível salvar." }) };
+  if (!rows?.length) return { ok: false, error: "Modelo não encontrado. Recarregue a página." };
   revalidatePath(PAGE);
   revalidatePath(`${PAGE}/${id}`);
   return { ok: true, message: "Modelo salvo." };
@@ -76,24 +84,53 @@ export async function setDefaultTemplate(id: string): Promise<ActionResult> {
   const { membership } = await requireOrg([...WRITE]);
   if (!UUID.test(id)) return { ok: false, error: "Modelo inválido." };
   const supabase = await createClient();
-  const { data: t } = await supabase
+  const { data: t, error: readError } = await supabase
     .from("label_templates")
     .select("kind")
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
+  if (readError)
+    return {
+      ok: false,
+      error: dbErrorMessage(readError, { fallback: "Não foi possível ler o modelo." }),
+    };
   if (!t) return { ok: false, error: "Modelo não encontrado." };
-  await supabase
+  const { data: cleared, error: clearError } = await supabase
     .from("label_templates")
     .update({ is_default: false })
     .eq("organization_id", membership.organizationId)
     .eq("kind", t.kind)
-    .eq("is_default", true);
-  const { error } = await supabase
+    .eq("is_default", true)
+    .select("id");
+  if (clearError)
+    return {
+      ok: false,
+      error: dbErrorMessage(clearError, { fallback: "Não foi possível definir o padrão." }),
+    };
+  const { data: set, error } = await supabase
     .from("label_templates")
     .update({ is_default: true })
-    .eq("id", id);
-  if (error) return { ok: false, error: "Não foi possível definir o padrão." };
+    .eq("id", id)
+    .eq("organization_id", membership.organizationId)
+    .select("id");
+  if (error || !set?.length) {
+    // Devolve o padrão anterior para a gráfica não ficar sem modelo padrão.
+    const previous = (cleared ?? []).map((c) => c.id);
+    if (previous.length) {
+      const { error: undoError } = await supabase
+        .from("label_templates")
+        .update({ is_default: true })
+        .in("id", previous);
+      if (undoError) console.error("[etiquetas] padrão anterior não restaurado", undoError.message);
+    }
+    if (error)
+      return {
+        ok: false,
+        error: dbErrorMessage(error, { fallback: "Não foi possível definir o padrão." }),
+      };
+    return { ok: false, error: "Modelo não encontrado. Recarregue a página." };
+  }
   revalidatePath(PAGE);
   return { ok: true, message: "Modelo padrão atualizado." };
 }
@@ -108,7 +145,11 @@ export async function resetToBuiltinTemplate(kind: LabelKind): Promise<ActionRes
     .eq("organization_id", membership.organizationId)
     .eq("kind", kind)
     .eq("is_default", true);
-  if (error) return { ok: false, error: "Não foi possível alterar o padrão." };
+  if (error)
+    return {
+      ok: false,
+      error: dbErrorMessage(error, { fallback: "Não foi possível alterar o padrão." }),
+    };
   revalidatePath(PAGE);
   return { ok: true, message: "O modelo GraphicX voltou a ser o padrão." };
 }
@@ -117,12 +158,15 @@ export async function deleteTemplate(id: string): Promise<ActionResult> {
   const { membership } = await requireOrg([...WRITE]);
   if (!UUID.test(id)) return { ok: false, error: "Modelo inválido." };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data: deleted, error } = await supabase
     .from("label_templates")
     .delete()
     .eq("id", id)
-    .eq("organization_id", membership.organizationId);
-  if (error) return { ok: false, error: "Não foi possível excluir." };
+    .eq("organization_id", membership.organizationId)
+    .select("id");
+  if (error)
+    return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível excluir." }) };
+  if (!deleted?.length) return { ok: false, error: "Modelo não encontrado. Recarregue a página." };
   revalidatePath(PAGE);
   return { ok: true, message: "Modelo excluído." };
 }

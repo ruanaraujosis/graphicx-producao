@@ -28,7 +28,9 @@ async function Actions() {
   const { membership } = await requireOrg("estoque.ver");
   const canMove = can(membership.permissions, "estoque.gerenciar");
   if (!canMove) return null;
-  const { items, consumable } = await stockDialogOptions(membership.organizationId);
+  const { items, consumable, failed } = await stockDialogOptions(membership.organizationId);
+  // A página abaixo já mostra o aviso de falha; aqui só some com os botões.
+  if (failed) return null;
   return (
     <>
       {canMove && <ConsumeDialog variants={consumable} />}

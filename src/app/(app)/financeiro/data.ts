@@ -17,6 +17,11 @@ export async function payableOptions(org: string) {
       .eq("organization_id", org)
       .order("name"),
   ]);
+  if (suppliers.error || categories.error) {
+    throw new Error(
+      `Opções de contas a pagar indisponíveis: ${(suppliers.error ?? categories.error)?.message}`,
+    );
+  }
   return {
     suppliers: (suppliers.data ?? []).map((s) => ({ value: s.id, label: s.name })),
     categoryOptions: (categories.data ?? [])

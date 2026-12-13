@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
 import { DataList, Pagination, Pill } from "@/components/kit/data-list";
+import { LoadError } from "@/components/kit/load-error";
 import { ListSearch } from "@/components/kit/list-search";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -69,10 +70,11 @@ async function Pagar({ searchParams }: { searchParams: Params }) {
       ? query.order("paid_at", { ascending: false })
       : query.order("due_date", { ascending: view !== "todas" && view !== "canceladas" });
 
-  const [{ data, count }, options] = await Promise.all([
+  const [{ data, count, error }, options] = await Promise.all([
     query.range(from, to),
     payableOptions(org),
   ]);
+  if (error) console.error("[financeiro/pagar] contas indisponíveis", error.message);
   const rows = (data ?? []).map((r) => ({
     ...r,
     status: r.status as PayableRow["status"],
@@ -126,91 +128,105 @@ async function Pagar({ searchParams }: { searchParams: Params }) {
 
       <ListSearch placeholder="Buscar pela descrição" />
 
-      <p className="text-sm text-muted-foreground">
-        {count ?? 0} conta(s) · total nesta página:{" "}
-        <strong className="text-foreground">{formatCurrency(total)}</strong>
-      </p>
+      {error ? (
+        <LoadError what="as contas a pagar" />
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {count ?? 0} conta(s) · total nesta página:{" "}
+            <strong className="text-foreground">{formatCurrency(total)}</strong>
+          </p>
 
-      <DataList
-        rows={rows}
-        rowKey={(r) => r.id}
-        muted={(r) => r.status === "cancelado"}
-        empty="Nenhuma conta aqui. Use “Nova conta” para lançar aluguel, compras, salários…"
-        card={{
-          title: (r) => r.description,
-          subtitle: (r) =>
-            [r.expense_categories?.name, r.suppliers?.name, `vence ${formatDueDate(r.due_date)}`]
-              .filter(Boolean)
-              .join(" · "),
-          extra: (r) => (
-            <>
-              <Pill tone={PAYABLE_STATUS[r.status].tone}>{PAYABLE_STATUS[r.status].label}</Pill>
-              {r.status === "aberto" && r.due_date < today && <Pill tone="danger">Vencida</Pill>}
-              <Pill>{formatCurrency(r.amount)}</Pill>
-              {r.recurrence === "mensal" && <Pill tone="secondary">Mensal</Pill>}
-            </>
-          ),
-        }}
-        columns={[
-          {
-            header: "Descrição",
-            cell: (r) => (
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 font-medium">
-                  {r.description}
-                  {r.recurrence === "mensal" && (
-                    <Repeat
-                      className="size-3.5 text-muted-foreground"
-                      aria-label="Repete todo mês"
-                    />
+          <DataList
+            rows={rows}
+            rowKey={(r) => r.id}
+            muted={(r) => r.status === "cancelado"}
+            empty="Nenhuma conta aqui. Use “Nova conta” para lançar aluguel, compras, salários…"
+            card={{
+              title: (r) => r.description,
+              subtitle: (r) =>
+                [
+                  r.expense_categories?.name,
+                  r.suppliers?.name,
+                  `vence ${formatDueDate(r.due_date)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              extra: (r) => (
+                <>
+                  <Pill tone={PAYABLE_STATUS[r.status].tone}>{PAYABLE_STATUS[r.status].label}</Pill>
+                  {r.status === "aberto" && r.due_date < today && (
+                    <Pill tone="danger">Vencida</Pill>
                   )}
-                </p>
-                {r.suppliers?.name && (
-                  <p className="truncate text-xs text-muted-foreground">{r.suppliers.name}</p>
-                )}
-              </div>
-            ),
-          },
-          { header: "Categoria", cell: (r) => r.expense_categories?.name ?? "—" },
-          { header: "Vencimento", cell: (r) => formatDueDate(r.due_date) },
-          {
-            header: "Valor",
-            cell: (r) => <span className="font-medium">{formatCurrency(r.amount)}</span>,
-          },
-          {
-            header: "Situação",
-            cell: (r) => (
-              <div className="flex flex-wrap gap-1">
-                <Pill tone={PAYABLE_STATUS[r.status].tone}>
-                  {r.status === "pago" && r.paid_at
-                    ? `Pago ${formatDueDate(r.paid_at).slice(0, 5)}`
-                    : PAYABLE_STATUS[r.status].label}
-                </Pill>
-                {r.status === "aberto" && r.due_date < today && <Pill tone="danger">Vencida</Pill>}
-              </div>
-            ),
-          },
-        ]}
-        actions={
-          canManage
-            ? (r) => (
-                <PayableActions
-                  row={r}
-                  today={today}
-                  suppliers={options.suppliers}
-                  categories={options.categoryOptions}
-                />
-              )
-            : undefined
-        }
-      />
-      <Pagination
-        basePath="/financeiro/pagar"
-        page={page}
-        total={count ?? 0}
-        q={q}
-        params={{ ver: view === "abertas" ? undefined : view }}
-      />
+                  <Pill>{formatCurrency(r.amount)}</Pill>
+                  {r.recurrence === "mensal" && <Pill tone="secondary">Mensal</Pill>}
+                </>
+              ),
+            }}
+            columns={[
+              {
+                header: "Descrição",
+                cell: (r) => (
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 font-medium">
+                      {r.description}
+                      {r.recurrence === "mensal" && (
+                        <Repeat
+                          className="size-3.5 text-muted-foreground"
+                          aria-label="Repete todo mês"
+                        />
+                      )}
+                    </p>
+                    {r.suppliers?.name && (
+                      <p className="truncate text-xs text-muted-foreground">{r.suppliers.name}</p>
+                    )}
+                  </div>
+                ),
+              },
+              { header: "Categoria", cell: (r) => r.expense_categories?.name ?? "—" },
+              { header: "Vencimento", cell: (r) => formatDueDate(r.due_date) },
+              {
+                header: "Valor",
+                cell: (r) => <span className="font-medium">{formatCurrency(r.amount)}</span>,
+              },
+              {
+                header: "Situação",
+                cell: (r) => (
+                  <div className="flex flex-wrap gap-1">
+                    <Pill tone={PAYABLE_STATUS[r.status].tone}>
+                      {r.status === "pago" && r.paid_at
+                        ? `Pago ${formatDueDate(r.paid_at).slice(0, 5)}`
+                        : PAYABLE_STATUS[r.status].label}
+                    </Pill>
+                    {r.status === "aberto" && r.due_date < today && (
+                      <Pill tone="danger">Vencida</Pill>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+            actions={
+              canManage
+                ? (r) => (
+                    <PayableActions
+                      row={r}
+                      today={today}
+                      suppliers={options.suppliers}
+                      categories={options.categoryOptions}
+                    />
+                  )
+                : undefined
+            }
+          />
+          <Pagination
+            basePath="/financeiro/pagar"
+            page={page}
+            total={count ?? 0}
+            q={q}
+            params={{ ver: view === "abertas" ? undefined : view }}
+          />
+        </>
+      )}
     </>
   );
 }
