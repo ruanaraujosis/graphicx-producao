@@ -69,15 +69,21 @@ export async function loadTracking(
   const config = getShopeeConfig();
   if (!config) return { ok: false, error: "A integração com a Shopee não está ativa." };
   const supabase = await createClient();
-  const { data: order } = await supabase
+  const { data: order, error: orderError } = await supabase
     .from("orders")
     .select("shop_id, external_id, package_number")
     .eq("id", orderId)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
+  if (orderError) return { ok: false, error: "Não foi possível carregar o pedido. Tente de novo." };
   if (!order?.shop_id || !order.external_id)
     return { ok: false, error: "Este pedido não é da Shopee." };
-  const shop = await loadShop(order.shop_id);
+  const shop = await loadShop(order.shop_id).catch((e: unknown) => {
+    console.error("[expedicao] loja não carregada", e instanceof Error ? e.message : e);
+    return undefined;
+  });
+  if (shop === undefined)
+    return { ok: false, error: "Não foi possível carregar a loja. Tente de novo." };
   if (!shop || shop.status !== "conectada")
     return { ok: false, error: "A loja está desconectada." };
   try {

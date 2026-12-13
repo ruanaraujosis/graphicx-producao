@@ -1,4 +1,4 @@
-import { authenticateApi, pageBody, pageParams } from "@/lib/api/server";
+import { apiDbError, authenticateApi, pageBody, pageParams } from "@/lib/api/server";
 
 /** GET /api/v1/produtos?canal=balcao — produtos ativos com variações e preço no canal. */
 export async function GET(request: Request) {
@@ -8,7 +8,7 @@ export async function GET(request: Request) {
   const { page, size, from, to } = pageParams(url);
   const channel = url.searchParams.get("canal") === "whatsapp" ? "whatsapp" : "balcao";
 
-  const { data, count } = await ctx.db
+  const { data, count, error } = await ctx.db
     .from("products")
     .select(
       "id, name, description, fulfillment, production_days, measure_unit, product_variants(id, sku, name, active)",
@@ -20,24 +20,29 @@ export async function GET(request: Request) {
     .eq("active", true)
     .order("name")
     .range(from, to);
+  if (error) return apiDbError("produtos", error);
 
-  const variantIds = (data ?? []).flatMap((p) =>
+  const variantIds = data.flatMap((p) =>
     p.product_variants.filter((v) => v.active).map((v) => v.id),
   );
   const prices = new Map<string, number>();
-  await Promise.all(
+  const priceErrors = await Promise.all(
     variantIds.map(async (id) => {
-      const { data: price } = await ctx.db.rpc("variant_price", {
+      const { data: price, error: priceError } = await ctx.db.rpc("variant_price", {
         p_variant: id,
         p_channel: channel,
       });
+      if (priceError) return priceError;
       if (typeof price === "number") prices.set(id, price);
+      return null;
     }),
   );
+  const failedPrice = priceErrors.find((e) => e !== null);
+  if (failedPrice) return apiDbError("produtos/preco", failedPrice);
 
   return Response.json(
     pageBody(
-      (data ?? []).map((p) => ({
+      data.map((p) => ({
         id: p.id,
         nome: p.name,
         descricao: p.description,

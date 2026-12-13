@@ -191,12 +191,20 @@ export async function resetMemberPassword(input: ResetPasswordInput): Promise<Ac
   if (!(await resetPassword(parsed.data.userId, parsed.data.password))) {
     return { ok: false, error: "Não foi possível redefinir a senha." };
   }
-  await recordAudit({
+  // A senha já foi trocada: se o registro falhar, não desfaz, mas deixa rastro no log do servidor.
+  const audited = await recordAudit({
     organizationId: membership.organizationId,
     action: "PASSWORD_RESET",
     userId: parsed.data.userId,
     actorId: session.id,
   });
+  if (!audited) {
+    console.error("[equipe] reset de senha sem registro de auditoria", {
+      organizationId: membership.organizationId,
+      userId: parsed.data.userId,
+      actorId: session.id,
+    });
+  }
   return {
     ok: true,
     message:
@@ -215,12 +223,19 @@ export async function resetMemberMfa(userId: string): Promise<ActionResult> {
   }
 
   if (!(await resetMfa(id.data))) return { ok: false, error: "Não foi possível redefinir o MFA." };
-  await recordAudit({
+  const audited = await recordAudit({
     organizationId: membership.organizationId,
     action: "MFA_RESET",
     userId: id.data,
     actorId: session.id,
   });
+  if (!audited) {
+    console.error("[equipe] reset de MFA sem registro de auditoria", {
+      organizationId: membership.organizationId,
+      userId: id.data,
+      actorId: session.id,
+    });
+  }
   return {
     ok: true,
     message:

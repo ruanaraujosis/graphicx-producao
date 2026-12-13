@@ -3410,6 +3410,10 @@ export type Database = {
         Args: { p_customer: string }
         Returns: undefined
       }
+      replace_bom: {
+        Args: { p_variants: string[]; p_items: Json }
+        Returns: undefined
+      }
       revenue_by_day: {
         Args: { p_org: string; p_from: string }
         Returns: { day: string; total: number; orders: number }[]

@@ -16,6 +16,8 @@ function revalidateFinance() {
   revalidatePath("/financeiro", "layout");
 }
 
+const STALE = "Esta conta já foi alterada ou não existe mais. Recarregue a página.";
+
 const fail = (
   error: { code?: string; message: string } | null,
   fallback: string,
@@ -63,8 +65,13 @@ export async function saveReceivable(input: unknown, id?: string): Promise<Actio
   if (current.order_id && v.fee > current.gross) {
     return { ok: false, error: "A taxa não pode passar do valor do pedido." };
   }
-  const { error } = await supabase.from("receivables").update(values).eq("id", id);
+  const { data: saved, error } = await supabase
+    .from("receivables")
+    .update(values)
+    .eq("id", id)
+    .select("id");
   if (error) return fail(error, "Não foi possível salvar.");
+  if (!saved?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Conta atualizada." };
 }
@@ -75,12 +82,14 @@ export async function settleReceivable(id: string, input: unknown): Promise<Acti
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Data inválida." };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("receivables")
     .update({ status: "recebido", received_at: parsed.data.date })
     .eq("id", id)
-    .eq("status", "aberto");
+    .eq("status", "aberto")
+    .select("id");
   if (error) return fail(error, "Não foi possível dar baixa.");
+  if (!data?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Recebimento registrado." };
 }
@@ -88,12 +97,14 @@ export async function settleReceivable(id: string, input: unknown): Promise<Acti
 export async function reopenReceivable(id: string): Promise<ActionResult> {
   await requireOrg("financeiro.gerenciar");
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("receivables")
     .update({ status: "aberto", received_at: null })
     .eq("id", id)
-    .neq("status", "aberto");
+    .neq("status", "aberto")
+    .select("id");
   if (error) return fail(error, "Não foi possível reabrir.");
+  if (!data?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Conta reaberta." };
 }
@@ -111,11 +122,13 @@ export async function cancelReceivable(id: string): Promise<ActionResult> {
   if (current.order_id) {
     return { ok: false, error: "Esta conta é de um pedido: cancele o pedido para cancelá-la." };
   }
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("receivables")
     .update({ status: "cancelado", received_at: null })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return fail(error, "Não foi possível cancelar.");
+  if (!data?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Conta cancelada." };
 }
@@ -157,6 +170,7 @@ export async function settlePayable(id: string, input: unknown): Promise<ActionR
     .select("recurrence")
     .maybeSingle();
   if (error) return fail(error, "Não foi possível dar baixa.");
+  if (!data) return { ok: false, error: STALE };
   revalidateFinance();
   return {
     ok: true,
@@ -170,12 +184,14 @@ export async function settlePayable(id: string, input: unknown): Promise<ActionR
 export async function reopenPayable(id: string): Promise<ActionResult> {
   await requireOrg("financeiro.gerenciar");
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("payables")
     .update({ status: "aberto", paid_at: null })
     .eq("id", id)
-    .neq("status", "aberto");
+    .neq("status", "aberto")
+    .select("id");
   if (error) return fail(error, "Não foi possível reabrir.");
+  if (!data?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Conta reaberta." };
 }
@@ -183,11 +199,13 @@ export async function reopenPayable(id: string): Promise<ActionResult> {
 export async function cancelPayable(id: string): Promise<ActionResult> {
   await requireOrg("financeiro.gerenciar");
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("payables")
     .update({ status: "cancelado", paid_at: null })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) return fail(error, "Não foi possível cancelar.");
+  if (!data?.length) return { ok: false, error: STALE };
   revalidateFinance();
   return { ok: true, message: "Conta cancelada." };
 }
@@ -219,8 +237,14 @@ export async function saveCategory(input: unknown, id?: string): Promise<ActionR
 export async function setCategoryActive(id: string, active: boolean): Promise<ActionResult> {
   await requireOrg("financeiro.gerenciar");
   const supabase = await createClient();
-  const { error } = await supabase.from("expense_categories").update({ active }).eq("id", id);
+  const { data, error } = await supabase
+    .from("expense_categories")
+    .update({ active })
+    .eq("id", id)
+    .select("id");
   if (error) return fail(error, "Não foi possível alterar a categoria.");
+  if (!data?.length)
+    return { ok: false, error: "Esta categoria não existe mais. Recarregue a página." };
   revalidateFinance();
   return { ok: true, message: active ? "Categoria reativada." : "Categoria desativada." };
 }

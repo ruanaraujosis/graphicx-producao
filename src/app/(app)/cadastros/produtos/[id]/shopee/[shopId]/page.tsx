@@ -55,20 +55,28 @@ async function Publicar({ params }: { params: Props["params"] }) {
   const org = membership.organizationId;
   const supabase = await createClient();
 
-  const [{ data: product }, { data: shop }] = await Promise.all([
-    supabase
-      .from("products")
-      .select("id, name, description, fulfillment, production_days, active, ncm")
-      .eq("id", id)
-      .eq("organization_id", org)
-      .maybeSingle(),
-    supabase
-      .from("marketplace_shops")
-      .select("id, name, external_shop_id, status, stock_ratio")
-      .eq("id", shopId)
-      .eq("organization_id", org)
-      .maybeSingle(),
-  ]);
+  const [{ data: product, error: productError }, { data: shop, error: shopError }] =
+    await Promise.all([
+      supabase
+        .from("products")
+        .select("id, name, description, fulfillment, production_days, active, ncm")
+        .eq("id", id)
+        .eq("organization_id", org)
+        .maybeSingle(),
+      supabase
+        .from("marketplace_shops")
+        .select("id, name, external_shop_id, status, stock_ratio")
+        .eq("id", shopId)
+        .eq("organization_id", org)
+        .maybeSingle(),
+    ]);
+  if (productError || shopError) {
+    console.error("[shopee] falha ao carregar produto/loja", {
+      product: productError?.code,
+      shop: shopError?.code,
+    });
+    throw new Error("Não foi possível carregar a loja da Shopee. Tente de novo.");
+  }
   if (!product || !shop) notFound();
 
   const back = <BackLink href={`/cadastros/produtos/${product.id}`} label={product.name} />;
@@ -125,6 +133,13 @@ async function Publicar({ params }: { params: Props["params"] }) {
       .limit(1)
       .maybeSingle(),
   ]);
+  // Sem estes dados a tela poderia oferecer publicar de novo um anúncio que já existe.
+  for (const res of [pubRes, variantsRes, rulesRes, availRes, imagesRes, catRes]) {
+    if (res.error) {
+      console.error("[shopee] falha ao carregar dados da publicação", res.error.code ?? "");
+      throw new Error("Não foi possível carregar os dados da publicação. Tente de novo.");
+    }
+  }
   const pub = pubRes.data;
 
   if (pub?.status === "publicado" || pub?.status === "na_fila") {

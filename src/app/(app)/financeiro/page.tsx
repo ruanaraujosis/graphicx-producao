@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { StatCard } from "@/components/kit/stat-card";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -50,6 +51,8 @@ async function VisaoGeral() {
     week: sum(revenue, weekStart),
     month: sum(revenue, monthStart),
   };
+  const settingsFailed = Boolean(settings.error);
+  const flowFailed = Boolean(flow.error);
   const goal = goalsFromMonthly(settings.data?.monthly_goal ?? null, today);
   if (open.error) throw new Error(`Totais do financeiro indisponíveis: ${open.error.message}`);
   const recTotal = Number(open.data?.rec_total ?? 0);
@@ -74,13 +77,19 @@ async function VisaoGeral() {
               pelos dias úteis.
             </p>
           </div>
-          {canEditGoal && <GoalDialog monthlyGoal={settings.data?.monthly_goal ?? null} />}
+          {canEditGoal && !settingsFailed && (
+            <GoalDialog monthlyGoal={settings.data?.monthly_goal ?? null} />
+          )}
         </div>
-        <div className="grid gap-4 md:grid-cols-3">
-          <GoalBar label="Hoje" value={done.day} goal={goal.day} />
-          <GoalBar label="Semana" value={done.week} goal={goal.week} />
-          <GoalBar label="Mês" value={done.month} goal={goal.month} />
-        </div>
+        {settingsFailed ? (
+          <LoadError what="a meta do mês" />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-3">
+            <GoalBar label="Hoje" value={done.day} goal={goal.day} />
+            <GoalBar label="Semana" value={done.week} goal={goal.week} />
+            <GoalBar label="Mês" value={done.month} goal={goal.month} />
+          </div>
+        )}
       </section>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -110,26 +119,30 @@ async function VisaoGeral() {
         />
       </div>
 
-      <section className="grid gap-3 md:grid-cols-3">
-        <StatCard
-          icon={ArrowDownCircle}
-          tone="success"
-          value={formatCurrency(received)}
-          label="Recebido no mês (líquido)"
-        />
-        <StatCard
-          icon={ArrowUpCircle}
-          tone="danger"
-          value={formatCurrency(paid)}
-          label="Pago no mês"
-        />
-        <StatCard
-          icon={Wallet}
-          tone={received - paid >= 0 ? "teal" : "danger"}
-          value={formatCurrency(received - paid)}
-          label="Saldo do mês"
-        />
-      </section>
+      {flowFailed ? (
+        <LoadError what="o fluxo de caixa do mês" />
+      ) : (
+        <section className="grid gap-3 md:grid-cols-3">
+          <StatCard
+            icon={ArrowDownCircle}
+            tone="success"
+            value={formatCurrency(received)}
+            label="Recebido no mês (líquido)"
+          />
+          <StatCard
+            icon={ArrowUpCircle}
+            tone="danger"
+            value={formatCurrency(paid)}
+            label="Pago no mês"
+          />
+          <StatCard
+            icon={Wallet}
+            tone={received - paid >= 0 ? "teal" : "danger"}
+            value={formatCurrency(received - paid)}
+            label="Saldo do mês"
+          />
+        </section>
+      )}
 
       <p className="text-sm text-muted-foreground">
         Detalhes em{" "}

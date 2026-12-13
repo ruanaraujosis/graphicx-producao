@@ -16,6 +16,9 @@ export async function loadSlaConfig(
       .maybeSingle(),
     supabase.from("sla_holidays").select("day").eq("organization_id", organizationId).order("day"),
   ]);
+  // Sem a configuração, o prazo usa o padrão: a tela continua, mas o erro fica no log.
+  const error = settings.error ?? holidays.error;
+  if (error) console.error("[sla] configuração não carregada; usando o padrão", error.message);
   return slaConfigFrom(
     settings.data,
     (holidays.data ?? []).map((h) => h.day),

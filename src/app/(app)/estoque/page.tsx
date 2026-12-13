@@ -2,6 +2,7 @@ import { AlertTriangle, Boxes, Wallet } from "lucide-react";
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/kit/back-link";
 import { DataList, Pill } from "@/components/kit/data-list";
+import { LoadError } from "@/components/kit/load-error";
 import { StatCard } from "@/components/kit/stat-card";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatCurrency } from "@/lib/format";
@@ -21,7 +22,7 @@ export default function EstoquePage() {
 async function Insumos() {
   const { membership } = await requireOrg("estoque.ver");
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("material_stock")
     .select(
       "material_id, name, unit, avg_cost, min_stock, on_hand, reserved, available, below_min, stock_value",
@@ -30,6 +31,10 @@ async function Insumos() {
     .eq("active", true)
     .order("below_min", { ascending: false })
     .order("name");
+  if (error) {
+    console.error("[estoque] insumos indisponíveis", error.message);
+    return <LoadError what="os insumos e o estoque" />;
+  }
   const rows = data ?? [];
   const belowMin = rows.filter((r) => r.below_min).length;
   const totalValue = rows.reduce((sum, r) => sum + Number(r.stock_value), 0);

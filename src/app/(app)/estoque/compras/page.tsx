@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { Pill } from "@/components/kit/data-list";
 import { requireOrg } from "@/lib/auth/dal";
 import { formatPhone } from "@/lib/documents";
@@ -27,7 +28,7 @@ async function Compras() {
   const { membership } = await requireOrg("estoque.ver");
   const supabase = await createClient();
   const org = membership.organizationId;
-  const [{ data: items }, { data: suppliers }] = await Promise.all([
+  const [itemsRes, suppliersRes] = await Promise.all([
     supabase
       .from("material_stock")
       .select(
@@ -39,6 +40,15 @@ async function Compras() {
       .order("name"),
     supabase.from("suppliers").select("id, name, contact_name, phone").eq("organization_id", org),
   ]);
+  if (itemsRes.error || suppliersRes.error) {
+    console.error(
+      "[estoque/compras] sugestão indisponível",
+      (itemsRes.error ?? suppliersRes.error)?.message,
+    );
+    return <LoadError what="os insumos abaixo do mínimo" />;
+  }
+  const items = itemsRes.data;
+  const suppliers = suppliersRes.data;
   const supplierById = new Map((suppliers ?? []).map((s) => [s.id, s]));
 
   if (!items?.length) {

@@ -1,4 +1,4 @@
-import { authenticateApi, pageBody, pageParams } from "@/lib/api/server";
+import { apiDbError, authenticateApi, pageBody, pageParams } from "@/lib/api/server";
 
 /** GET /api/v1/clientes?busca=maria&pagina=1 — clientes ativos (anonimizados ficam de fora). */
 export async function GET(request: Request) {
@@ -22,11 +22,12 @@ export async function GET(request: Request) {
     .range(from, to);
   const search = url.searchParams.get("busca")?.trim().slice(0, 80);
   if (search) query = query.ilike("name", `%${search.replace(/[%_\\]/g, "\\$&")}%`);
-  const { data, count } = await query;
+  const { data, count, error } = await query;
+  if (error) return apiDbError("clientes", error);
 
   return Response.json(
     pageBody(
-      (data ?? []).map((c) => ({
+      data.map((c) => ({
         id: c.id,
         tipo: c.person_type,
         nome: c.name,

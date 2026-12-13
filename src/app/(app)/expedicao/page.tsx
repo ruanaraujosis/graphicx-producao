@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LimitNotice, LoadError } from "@/components/kit/load-error";
 import { PageHeader } from "@/components/kit/page-header";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -10,6 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { ShippingList, type ShippingRow } from "./shipping-list";
 
 export const metadata = { title: "Expedição" };
+
+const LIST_LIMIT = 300;
 
 const TABS = [
   { value: "", label: "Para enviar" },
@@ -49,7 +52,7 @@ async function Expedicao({
       "id, number, customer_name, channel, status, due_date, ship_by_at, external_status, shipment_arranged_at, tracking_code",
     )
     .eq("organization_id", membership.organizationId)
-    .limit(300);
+    .limit(LIST_LIMIT);
   query =
     tab === "enviados"
       ? query.eq("status", "enviado").order("shipped_at", { ascending: false })
@@ -57,7 +60,8 @@ async function Expedicao({
           .in("status", [...SHIPPABLE])
           .order("due_date", { ascending: true, nullsFirst: false })
           .order("number");
-  const { data } = await query;
+  const { data, error } = await query;
+  if (error) console.error("[expedicao] lista indisponível", error.message);
 
   return (
     <>
@@ -78,11 +82,18 @@ async function Expedicao({
           </Link>
         ))}
       </nav>
-      <ShippingList
-        rows={(data ?? []) as ShippingRow[]}
-        today={todayIso()}
-        canManage={can(membership.permissions, "expedicao.gerenciar")}
-      />
+      {error ? (
+        <LoadError what="os pedidos para envio" />
+      ) : (
+        <>
+          {(data?.length ?? 0) >= LIST_LIMIT && <LimitNotice limit={LIST_LIMIT} />}
+          <ShippingList
+            rows={(data ?? []) as ShippingRow[]}
+            today={todayIso()}
+            canManage={can(membership.permissions, "expedicao.gerenciar")}
+          />
+        </>
+      )}
     </>
   );
 }

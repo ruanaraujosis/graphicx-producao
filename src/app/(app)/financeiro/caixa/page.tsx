@@ -2,6 +2,7 @@ import { ArrowDownCircle, ArrowUpCircle, CalendarClock, Wallet } from "lucide-re
 import { Suspense } from "react";
 import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { StatCard } from "@/components/kit/stat-card";
 import { requireOrg } from "@/lib/auth/dal";
 import { parseMonth } from "@/lib/finance/period";
@@ -29,11 +30,20 @@ async function Caixa({ searchParams }: { searchParams: Params }) {
   const today = todayIso();
   const period = parseMonth(raw.mes, today);
   const supabase = await createClient();
-  const { data } = await supabase.rpc("finance_cash_flow", {
+  const { data, error } = await supabase.rpc("finance_cash_flow", {
     p_org: membership.organizationId,
     p_from: period.from,
     p_to: period.to,
   });
+  if (error) {
+    console.error("[financeiro/caixa] fluxo de caixa indisponível", error.message);
+    return (
+      <>
+        <MonthNav basePath="/financeiro/caixa" {...period} />
+        <LoadError what="o fluxo de caixa" />
+      </>
+    );
+  }
   const days = data ?? [];
   // Realizado: até hoje. Previsto: contas em aberto que vencem depois de hoje.
   const sum = (k: "received" | "paid" | "to_receive" | "to_pay", future: boolean) =>

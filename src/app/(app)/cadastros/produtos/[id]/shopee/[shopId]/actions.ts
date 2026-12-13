@@ -16,13 +16,15 @@ import { publicationSchema } from "./schema";
 /** Loja conectada e da gráfica ativa (conferido pela sessão, antes da chave secreta). */
 async function ownShop(shopId: string, orgId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("marketplace_shops")
     .select("id")
     .eq("id", shopId)
     .eq("organization_id", orgId)
     .eq("status", "conectada")
     .maybeSingle();
+  // Falha de consulta não é "loja não encontrada".
+  if (error) throw new Error(`Não foi possível verificar a loja: ${error.message}`);
   return Boolean(data);
 }
 

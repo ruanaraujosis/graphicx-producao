@@ -1,4 +1,4 @@
-import { authenticateApi } from "@/lib/api/server";
+import { apiDbError, authenticateApi } from "@/lib/api/server";
 
 /** GET /api/v1/estoque — disponível por variação (SKU) e por insumo. */
 export async function GET(request: Request) {
@@ -21,8 +21,11 @@ export async function GET(request: Request) {
       .limit(2000),
   ]);
 
+  if (variants.error) return apiDbError("estoque/variacoes", variants.error);
+  if (materials.error) return apiDbError("estoque/insumos", materials.error);
+
   return Response.json({
-    variacoes: (variants.data ?? []).map((v) => ({
+    variacoes: variants.data.map((v) => ({
       id: v.variant_id,
       sku: v.sku,
       modo: v.fulfillment,
@@ -30,7 +33,7 @@ export async function GET(request: Request) {
       produzivel: v.producible_units,
       disponivel: v.available_units,
     })),
-    insumos: (materials.data ?? []).map((m) => ({
+    insumos: materials.data.map((m) => ({
       id: m.material_id,
       nome: m.name,
       unidade: m.unit,

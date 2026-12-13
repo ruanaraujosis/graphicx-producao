@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { DataList, Pill } from "@/components/kit/data-list";
 import { requireOrg } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +28,7 @@ async function Disponibilidade() {
   const { membership } = await requireOrg("estoque.ver");
   const supabase = await createClient();
   const org = membership.organizationId;
-  const [{ data: availability }, { data: variants }] = await Promise.all([
+  const [availabilityRes, variantsRes] = await Promise.all([
     supabase
       .from("variant_availability")
       .select(
@@ -40,6 +41,15 @@ async function Disponibilidade() {
       .select("id, name, active, products(name, active)")
       .eq("organization_id", org),
   ]);
+  if (availabilityRes.error || variantsRes.error) {
+    console.error(
+      "[estoque/disponibilidade] disponibilidade indisponível",
+      (availabilityRes.error ?? variantsRes.error)?.message,
+    );
+    return <LoadError what="a disponibilidade dos produtos" />;
+  }
+  const availability = availabilityRes.data;
+  const variants = variantsRes.data;
   const info = new Map((variants ?? []).map((v) => [v.id, v]));
   const rows = (availability ?? [])
     .filter((a) => info.get(a.variant_id)?.active && info.get(a.variant_id)?.products?.active)

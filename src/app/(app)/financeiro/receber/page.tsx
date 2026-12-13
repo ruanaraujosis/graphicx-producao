@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
 import { ChannelBadge } from "@/components/kit/channel-badge";
 import { DataList, Pagination, Pill } from "@/components/kit/data-list";
+import { LoadError } from "@/components/kit/load-error";
 import { ListSearch } from "@/components/kit/list-search";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -67,7 +68,8 @@ async function Receber({ searchParams }: { searchParams: Params }) {
       ? query.order("received_at", { ascending: false })
       : query.order("due_date", { ascending: view !== "todas" && view !== "canceladas" });
 
-  const { data, count } = await query.range(from, to);
+  const { data, count, error } = await query.range(from, to);
+  if (error) console.error("[financeiro/receber] contas indisponíveis", error.message);
   const rows = (data ?? []).map((r) => ({ ...r, status: r.status as ReceivableRow["status"] }));
   const totalNet = rows.reduce((s, r) => s + (r.net ?? 0), 0);
   const canManage = can(membership.permissions, "financeiro.gerenciar");
@@ -110,82 +112,92 @@ async function Receber({ searchParams }: { searchParams: Params }) {
 
       <ListSearch placeholder="Buscar por descrição ou cliente" />
 
-      <p className="text-sm text-muted-foreground">
-        {count ?? 0} conta(s) · líquido nesta página:{" "}
-        <strong className="text-foreground">{formatCurrency(totalNet)}</strong>
-      </p>
+      {error ? (
+        <LoadError what="as contas a receber" />
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {count ?? 0} conta(s) · líquido nesta página:{" "}
+            <strong className="text-foreground">{formatCurrency(totalNet)}</strong>
+          </p>
 
-      <DataList
-        rows={rows}
-        rowKey={(r) => r.id}
-        muted={(r) => r.status === "cancelado"}
-        empty="Nenhuma conta aqui. As contas dos pedidos entram sozinhas quando o pedido é confirmado."
-        card={{
-          title: (r) => r.description,
-          subtitle: (r) =>
-            [r.customer_name, `vence ${formatDueDate(r.due_date)}`].filter(Boolean).join(" · "),
-          extra: (r) => (
-            <>
-              <Pill tone={RECEIVABLE_STATUS[r.status].tone}>
-                {RECEIVABLE_STATUS[r.status].label}
-              </Pill>
-              {r.status === "aberto" && r.due_date < today && <Pill tone="danger">Vencida</Pill>}
-              <Pill>{`Líquido ${formatCurrency(r.net ?? 0)}`}</Pill>
-              {r.channel && <ChannelBadge channel={r.channel} />}
-            </>
-          ),
-        }}
-        columns={[
-          {
-            header: "Descrição",
-            cell: (r) => (
-              <div className="min-w-0">
-                {r.order_id ? (
-                  <Link
-                    href={`/pedidos/${r.order_id}`}
-                    className="font-medium text-primary hover:underline"
-                  >
-                    {r.description}
-                  </Link>
-                ) : (
-                  <p className="font-medium">{r.description}</p>
-                )}
-                {r.customer_name && (
-                  <p className="truncate text-xs text-muted-foreground">{r.customer_name}</p>
-                )}
-              </div>
-            ),
-          },
-          { header: "Vencimento", cell: (r) => formatDueDate(r.due_date) },
-          { header: "Bruto", cell: (r) => formatCurrency(r.gross) },
-          { header: "Taxa", cell: (r) => (r.fee ? formatCurrency(r.fee) : "—") },
-          {
-            header: "Líquido",
-            cell: (r) => <span className="font-medium">{formatCurrency(r.net ?? 0)}</span>,
-          },
-          {
-            header: "Situação",
-            cell: (r) => (
-              <div className="flex flex-wrap gap-1">
-                <Pill tone={RECEIVABLE_STATUS[r.status].tone}>
-                  {r.status === "recebido" && r.received_at
-                    ? `Recebido ${formatDueDate(r.received_at).slice(0, 5)}`
-                    : RECEIVABLE_STATUS[r.status].label}
-                </Pill>
-                {r.status === "aberto" && r.due_date < today && <Pill tone="danger">Vencida</Pill>}
-              </div>
-            ),
-          },
-        ]}
-        actions={canManage ? (r) => <ReceivableActions row={r} today={today} /> : undefined}
-      />
-      <Pagination
-        basePath="/financeiro/receber"
-        page={page}
-        total={count ?? 0}
-        q={q}
-        params={{ ver: view === "abertas" ? undefined : view }}
-      />
+          <DataList
+            rows={rows}
+            rowKey={(r) => r.id}
+            muted={(r) => r.status === "cancelado"}
+            empty="Nenhuma conta aqui. As contas dos pedidos entram sozinhas quando o pedido é confirmado."
+            card={{
+              title: (r) => r.description,
+              subtitle: (r) =>
+                [r.customer_name, `vence ${formatDueDate(r.due_date)}`].filter(Boolean).join(" · "),
+              extra: (r) => (
+                <>
+                  <Pill tone={RECEIVABLE_STATUS[r.status].tone}>
+                    {RECEIVABLE_STATUS[r.status].label}
+                  </Pill>
+                  {r.status === "aberto" && r.due_date < today && (
+                    <Pill tone="danger">Vencida</Pill>
+                  )}
+                  <Pill>{`Líquido ${formatCurrency(r.net ?? 0)}`}</Pill>
+                  {r.channel && <ChannelBadge channel={r.channel} />}
+                </>
+              ),
+            }}
+            columns={[
+              {
+                header: "Descrição",
+                cell: (r) => (
+                  <div className="min-w-0">
+                    {r.order_id ? (
+                      <Link
+                        href={`/pedidos/${r.order_id}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {r.description}
+                      </Link>
+                    ) : (
+                      <p className="font-medium">{r.description}</p>
+                    )}
+                    {r.customer_name && (
+                      <p className="truncate text-xs text-muted-foreground">{r.customer_name}</p>
+                    )}
+                  </div>
+                ),
+              },
+              { header: "Vencimento", cell: (r) => formatDueDate(r.due_date) },
+              { header: "Bruto", cell: (r) => formatCurrency(r.gross) },
+              { header: "Taxa", cell: (r) => (r.fee ? formatCurrency(r.fee) : "—") },
+              {
+                header: "Líquido",
+                cell: (r) => <span className="font-medium">{formatCurrency(r.net ?? 0)}</span>,
+              },
+              {
+                header: "Situação",
+                cell: (r) => (
+                  <div className="flex flex-wrap gap-1">
+                    <Pill tone={RECEIVABLE_STATUS[r.status].tone}>
+                      {r.status === "recebido" && r.received_at
+                        ? `Recebido ${formatDueDate(r.received_at).slice(0, 5)}`
+                        : RECEIVABLE_STATUS[r.status].label}
+                    </Pill>
+                    {r.status === "aberto" && r.due_date < today && (
+                      <Pill tone="danger">Vencida</Pill>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+            actions={canManage ? (r) => <ReceivableActions row={r} today={today} /> : undefined}
+          />
+          <Pagination
+            basePath="/financeiro/receber"
+            page={page}
+            total={count ?? 0}
+            q={q}
+            params={{ ver: view === "abertas" ? undefined : view }}
+          />
+        </>
+      )}
     </>
   );
 }

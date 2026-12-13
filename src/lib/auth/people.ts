@@ -140,11 +140,16 @@ export async function recordAudit(entry: {
 export async function resetPassword(userId: string, password: string) {
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(userId, { password });
-  if (error) return false;
+  if (error) {
+    console.error("[equipe] redefinição de senha falhou", error.message);
+    return false;
+  }
   const { error: flagError } = await admin
     .from("profiles")
     .update({ must_change_password: true })
     .eq("id", userId);
+  if (flagError)
+    console.error("[equipe] troca obrigatória de senha não marcada", flagError.message);
   return !flagError;
 }
 

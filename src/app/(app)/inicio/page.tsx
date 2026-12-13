@@ -14,6 +14,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ChannelBadge } from "@/components/kit/channel-badge";
 import { DueBadge, StatusPill } from "@/components/kit/order-badges";
+import { LoadError } from "@/components/kit/load-error";
 import { PageHeader } from "@/components/kit/page-header";
 import { StatCard } from "@/components/kit/stat-card";
 import { Button } from "@/components/ui/button";
@@ -189,6 +190,29 @@ async function Dashboard() {
         : none,
     ]);
 
+  // Erro de leitura não pode virar zero ou lista vazia: o card mostra o aviso.
+  const failedOf = (r: unknown) => Boolean((r as { error?: unknown }).error);
+  const fail = {
+    open: failedOf(openRes),
+    counts: failedOf(countsRes),
+    sales: failedOf(salesRes),
+    goal: failedOf(goalRes),
+    recent: failedOf(recentRes),
+    stock: failedOf(stockRes),
+    reviews: failedOf(reviewsRes),
+  };
+  for (const [name, res] of Object.entries({
+    open: openRes,
+    counts: countsRes,
+    sales: salesRes,
+    goal: goalRes,
+    recent: recentRes,
+    stock: stockRes,
+    reviews: reviewsRes,
+  })) {
+    const message = (res as { error?: { message?: string } }).error?.message;
+    if (message) console.error(`[inicio] leitura "${name}" indisponível`, message);
+  }
   const open = (openRes.data ?? []) as {
     id: string;
     number: number;
@@ -239,7 +263,7 @@ async function Dashboard() {
           <StatCard
             icon={Wallet}
             tone="success"
-            value={formatCurrency(todayTotal)}
+            value={fail.sales ? "—" : formatCurrency(todayTotal)}
             label={`Vendas hoje (${todayCount})`}
           />
         )}
@@ -247,7 +271,7 @@ async function Dashboard() {
           <StatCard
             icon={TrendingUp}
             tone="primary"
-            value={formatCurrency(monthTotal)}
+            value={fail.sales ? "—" : formatCurrency(monthTotal)}
             label="Vendas do mês"
           />
         )}
@@ -255,18 +279,23 @@ async function Dashboard() {
           <StatCard
             icon={ClipboardList}
             tone="info"
-            value={openCount}
+            value={fail.counts ? "—" : openCount}
             label="Pedidos em andamento"
           />
         )}
         {seeOrders && (
-          <StatCard icon={CalendarClock} tone="teal" value={dueToday} label="Prazo hoje" />
+          <StatCard
+            icon={CalendarClock}
+            tone="teal"
+            value={fail.counts ? "—" : dueToday}
+            label="Prazo hoje"
+          />
         )}
         {seeOrders && (
           <StatCard
             icon={AlarmClock}
-            tone={late ? "danger" : "success"}
-            value={late}
+            tone={fail.counts ? "primary" : late ? "danger" : "success"}
+            value={fail.counts ? "—" : late}
             label="Atrasados"
           />
         )}
@@ -274,29 +303,31 @@ async function Dashboard() {
           <StatCard
             icon={Palette}
             tone="warning"
-            value={awaitingArt}
+            value={fail.counts ? "—" : awaitingArt}
             label="Artes aguardando o cliente"
           />
         )}
         {seeStock && (
           <StatCard
             icon={PackageX}
-            tone={stockRes.count ? "danger" : "success"}
-            value={stockRes.count ?? 0}
+            tone={fail.stock ? "primary" : stockRes.count ? "danger" : "success"}
+            value={fail.stock ? "—" : (stockRes.count ?? 0)}
             label="Insumos abaixo do mínimo"
           />
         )}
         {seeMarketing && (
           <StatCard
             icon={MessageSquareWarning}
-            tone={reviewsRes.count ? "warning" : "success"}
-            value={reviewsRes.count ?? 0}
+            tone={fail.reviews ? "primary" : reviewsRes.count ? "warning" : "success"}
+            value={fail.reviews ? "—" : (reviewsRes.count ?? 0)}
             label="Avaliações para revisar"
           />
         )}
       </div>
 
-      {seeMoney && goal > 0 && (
+      {seeMoney && (fail.goal || fail.sales) && <LoadError what="a meta e as vendas do mês" />}
+
+      {seeMoney && !fail.goal && !fail.sales && goal > 0 && (
         <section className="flex flex-col gap-2 rounded-2xl border bg-card p-5 shadow-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="font-heading text-base font-semibold">Meta do mês</h2>
@@ -324,31 +355,37 @@ async function Dashboard() {
       <div className="grid gap-4 lg:grid-cols-2">
         {seeOrders && (
           <Card title="Produção agora" href="/pcp">
-            <ul className="flex flex-col gap-2">
-              {OPEN.map((s) => {
-                const n = byStatus.get(s) ?? 0;
-                return (
-                  <li key={s} className="flex items-center gap-3 text-sm">
-                    <span className="w-44 shrink-0 truncate text-muted-foreground">
-                      {STATUS_LABELS[s]}
-                    </span>
-                    <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
-                      <span
-                        className="block h-full rounded-full bg-primary"
-                        style={{ width: `${(n / maxStage) * 100}%` }}
-                      />
-                    </span>
-                    <span className="w-8 text-right font-medium tabular-nums">{n}</span>
-                  </li>
-                );
-              })}
-            </ul>
+            {fail.counts ? (
+              <LoadError what="a produção" />
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {OPEN.map((s) => {
+                  const n = byStatus.get(s) ?? 0;
+                  return (
+                    <li key={s} className="flex items-center gap-3 text-sm">
+                      <span className="w-44 shrink-0 truncate text-muted-foreground">
+                        {STATUS_LABELS[s]}
+                      </span>
+                      <span className="h-2.5 flex-1 overflow-hidden rounded-full bg-muted">
+                        <span
+                          className="block h-full rounded-full bg-primary"
+                          style={{ width: `${(n / maxStage) * 100}%` }}
+                        />
+                      </span>
+                      <span className="w-8 text-right font-medium tabular-nums">{n}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Card>
         )}
 
         {seeOrders && (
           <Card title="Próximos prazos" href="/pedidos">
-            {open.length === 0 ? (
+            {fail.open ? (
+              <LoadError what="os próximos prazos" />
+            ) : open.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum pedido em andamento.</p>
             ) : (
               <ul className="flex flex-col divide-y">
@@ -372,7 +409,9 @@ async function Dashboard() {
 
         {seeOrders && (
           <Card title="Últimas vendas" href="/pedidos">
-            {recent.length === 0 ? (
+            {fail.recent ? (
+              <LoadError what="as últimas vendas" />
+            ) : recent.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhuma venda ainda.</p>
             ) : (
               <ul className="flex flex-col divide-y">
@@ -399,7 +438,9 @@ async function Dashboard() {
 
         {seeStock && (
           <Card title="Estoque crítico" href="/estoque/compras">
-            {critical.length === 0 ? (
+            {fail.stock ? (
+              <LoadError what="o estoque crítico" />
+            ) : critical.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum insumo abaixo do mínimo. 👍</p>
             ) : (
               <ul className="flex flex-col divide-y text-sm">

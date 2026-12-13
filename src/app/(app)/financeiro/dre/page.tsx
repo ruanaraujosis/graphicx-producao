@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cn } from "cn";
 import { ListSkeleton } from "@/components/kit/back-link";
+import { LoadError } from "@/components/kit/load-error";
 import { requireOrg } from "@/lib/auth/dal";
 import { lastMonths, parseMonth } from "@/lib/finance/period";
 import { formatCurrency, formatPercent } from "@/lib/format";
@@ -33,11 +34,20 @@ async function Dre({ searchParams }: { searchParams: Params }) {
   const period = parseMonth(raw.mes, todayIso());
   const range = lastMonths(period.month, 6);
   const supabase = await createClient();
-  const { data } = await supabase.rpc("finance_dre", {
+  const { data, error } = await supabase.rpc("finance_dre", {
     p_org: membership.organizationId,
     p_from: range.from,
     p_to: range.to,
   });
+  if (error) {
+    console.error("[financeiro/dre] DRE indisponível", error.message);
+    return (
+      <>
+        <MonthNav basePath="/financeiro/dre" {...period} />
+        <LoadError what="o DRE" />
+      </>
+    );
+  }
   const months = data ?? [];
 
   const lines: {

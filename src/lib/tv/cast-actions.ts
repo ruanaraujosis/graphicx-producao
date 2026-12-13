@@ -9,7 +9,14 @@ import { isTvScreen, TV_SCREENS } from "./screens";
 export async function listCastTargets() {
   const { membership } = await requireOrg();
   const supabase = await createClient();
-  const { data } = await supabase.rpc("tv_cast_targets", { p_org: membership.organizationId });
+  const { data, error } = await supabase.rpc("tv_cast_targets", {
+    p_org: membership.organizationId,
+  });
+  // Lança em vez de devolver lista vazia: "nenhuma TV" e "falha ao carregar" são coisas diferentes.
+  if (error) {
+    console.error("[tv] tv_cast_targets falhou", error.code ?? "", error.message);
+    throw new Error("Não foi possível carregar as TVs. Tente de novo.");
+  }
   const now = Date.now();
   return (data ?? [])
     .filter((d) => !d.revoked)

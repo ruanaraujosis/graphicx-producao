@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { ListSkeleton } from "@/components/kit/back-link";
 import { DataList, Pill } from "@/components/kit/data-list";
+import { LoadError } from "@/components/kit/load-error";
 import { requireOrg } from "@/lib/auth/dal";
 import { parseMonth } from "@/lib/finance/period";
 import { formatCurrency, formatPercent } from "@/lib/format";
@@ -29,11 +30,20 @@ async function Margem({ searchParams }: { searchParams: Params }) {
   const raw = await searchParams;
   const period = parseMonth(raw.mes, todayIso());
   const supabase = await createClient();
-  const { data } = await supabase.rpc("finance_product_margin", {
+  const { data, error } = await supabase.rpc("finance_product_margin", {
     p_org: membership.organizationId,
     p_from: period.from,
     p_to: period.to,
   });
+  if (error) {
+    console.error("[financeiro/margem] margem indisponível", error.message);
+    return (
+      <>
+        <MonthNav basePath="/financeiro/margem" {...period} />
+        <LoadError what="a margem por produto" />
+      </>
+    );
+  }
   const rows = data ?? [];
   const totals = rows.reduce(
     (t, r) => ({ revenue: t.revenue + r.revenue, margin: t.margin + r.margin }),

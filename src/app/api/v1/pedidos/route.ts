@@ -1,4 +1,4 @@
-import { authenticateApi, apiError, pageBody, pageParams } from "@/lib/api/server";
+import { apiDbError, authenticateApi, apiError, pageBody, pageParams } from "@/lib/api/server";
 import { createOrderSchema } from "@/lib/api/rules";
 import { ORDER_FIELDS, orderJson } from "./shape";
 
@@ -23,8 +23,12 @@ export async function GET(request: Request) {
     query = query.gte("created_at", since);
   }
   const { data, count, error } = await query;
-  if (error) return apiError(400, "consulta", "Filtro inválido.");
-  return Response.json(pageBody((data ?? []).map(orderJson), page, size, count));
+  if (error) {
+    // 22P02: valor de status fora da lista (erro de quem chama); o resto é falha nossa.
+    if (error.code === "22P02") return apiError(400, "consulta", "Filtro inválido.");
+    return apiDbError("pedidos", error);
+  }
+  return Response.json(pageBody(data.map(orderJson), page, size, count));
 }
 
 /**
@@ -58,16 +62,23 @@ export async function POST(request: Request) {
     p_items: itens,
     p_idempotency_key: idempotency ?? undefined,
   });
+  // Falha do banco (não de validação): 500, para o integrador tentar de novo.
+  if (error && !["22023", "P0002"].includes(error.code ?? "") && !error.code?.startsWith("23"))
+    return apiDbError("pedidos/criar", error);
   if (error || !id) {
     // Erros 22023 trazem mensagem pensada para quem integra (SKU, quantidade...).
     const message = error?.code === "22023" ? error.message : "Não foi possível criar o pedido.";
     return apiError(422, "pedido", message);
   }
-  const { data: order } = await ctx.db
+  const { data: order, error: readError } = await ctx.db
     .from("orders")
     .select(ORDER_FIELDS)
     .eq("id", id)
     .eq("organization_id", ctx.organizationId)
     .single();
+  // O pedido já foi criado: se a releitura falhar, devolve só o id (e registra).
+  if (readError) {
+    console.error("[api/v1] pedidos: releitura após criar falhou", readError.code ?? "");
+  }
   return Response.json(order ? orderJson(order) : { id }, { status: 201 });
 }
