@@ -132,7 +132,14 @@ select throws_ok(
   $$ select * from public.finance_dre('10000000-0000-0000-0000-0000000000f0', current_date, current_date) $$,
   '42501', 'Sem permissão para ver o financeiro.', 'atendimento não roda o DRE');
 
--- Cancelar pedido cancela a conta aberta.
+-- Cancelar pedido cancela a conta aberta (cancelar exige pedidos.cancelar).
+reset role;
+set local "request.jwt.claims" to '{}';
+update public.organization_roles set permissions = permissions || '{pedidos.cancelar}'
+ where organization_id = '10000000-0000-0000-0000-0000000000f0' and name = 'Atendimento';
+set local "request.jwt.claims" to
+  '{"sub":"00000000-0000-0000-0000-0000000000f1","role":"authenticated","aal":"aal1"}';
+set local role authenticated;
 select public.create_order('10000000-0000-0000-0000-0000000000f0', 'novo',
   '{"customer_name":"Desistente","shipping":"0","discount":"0"}',
   '[{"description":"Avulso","quantity":"1","unit_price":"50"}]') as order2 \gset

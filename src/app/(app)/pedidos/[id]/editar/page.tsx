@@ -6,7 +6,7 @@ import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { orderNumber } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
-import { loadOrderFormOptions } from "../../data";
+import { loadDiscountLimits, loadOrderFormOptions } from "../../data";
 import { OrderForm } from "../../order-form";
 
 export const metadata = { title: "Editar pedido" };
@@ -23,16 +23,17 @@ async function EditarPedido({ params }: { params: PageProps<"/pedidos/[id]/edita
   const { id } = await params;
   const { membership } = await requireOrg("pedidos.gerenciar");
   const supabase = await createClient();
-  const [{ data: order }, options] = await Promise.all([
+  const [{ data: order }, options, limits] = await Promise.all([
     supabase
       .from("orders")
       .select(
-        "id, number, status, channel, customer_id, customer_name, customer_phone, needs_art, due_date, payment_method_id, discount, shipping, notes, order_items(id, variant_id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position)",
+        "id, number, status, channel, customer_id, customer_name, customer_phone, needs_art, due_date, payment_method_id, subtotal, discount, shipping, notes, internal_notes, order_items(id, variant_id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position)",
       )
       .eq("id", id)
       .eq("organization_id", membership.organizationId)
       .maybeSingle(),
     loadOrderFormOptions(membership.organizationId),
+    loadDiscountLimits(membership.organizationId),
   ]);
   if (!order) notFound();
 
@@ -58,6 +59,7 @@ async function EditarPedido({ params }: { params: PageProps<"/pedidos/[id]/edita
         variants={options.variants}
         payments={options.payments}
         canEditRecipePrice={can(membership.permissions, "pedidos.alterar_preco")}
+        discountLimits={limits}
         initial={{
           id: order.id,
           channel: order.channel,
@@ -70,6 +72,9 @@ async function EditarPedido({ params }: { params: PageProps<"/pedidos/[id]/edita
           discount: order.discount,
           shipping: order.shipping,
           notes: order.notes,
+          internal_notes: order.internal_notes,
+          previous_percent:
+            order.subtotal > 0 ? Math.round((order.discount * 10000) / order.subtotal) / 100 : 0,
           items,
         }}
       />

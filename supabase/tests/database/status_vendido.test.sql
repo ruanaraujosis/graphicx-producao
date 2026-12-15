@@ -42,7 +42,7 @@ select is((select stock_state::text from public.order_items where order_id = :'v
   'estoque da venda baixado');
 select is((select on_hand from public.stock_balances where variant_id = '40000000-0000-0000-0000-0000000009b1'),
   46::numeric, 'estoque caiu de 50 para 46');
-select is((select status from public.receivables where order_id = :'venda'), 'recebido', 'a receber recebido');
+select is((select status from public.receivables where order_id = :'venda'), 'aberto', 'sem financeiro.gerenciar, a conta fica em aberto');
 
 set local "request.jwt.claims" to
   '{"sub":"00000000-0000-0000-0000-0000000009b1","role":"authenticated","aal":"aal1"}';

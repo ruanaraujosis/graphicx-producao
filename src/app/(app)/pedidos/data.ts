@@ -103,3 +103,27 @@ export async function loadOrderFormOptions(org: string) {
 
   return { variants, payments };
 }
+
+export type DiscountLimits = { seller: number; manager: number };
+
+/**
+ * Limites de desconto da gráfica (vendedor e, com liberação, gerente). Só orienta
+ * a tela: o banco confere o teto de novo ao salvar.
+ */
+export async function loadDiscountLimits(org: string): Promise<DiscountLimits | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("sales_settings")
+    .select("seller_max_discount, manager_max_discount")
+    .eq("organization_id", org)
+    .maybeSingle();
+  if (error) {
+    console.error("[pedidos] limites de desconto", error.message);
+    return null;
+  }
+  // Sem linha: os mesmos padrões de private.sales_settings_for.
+  return {
+    seller: data?.seller_max_discount ?? 15,
+    manager: data?.manager_max_discount ?? 30,
+  };
+}

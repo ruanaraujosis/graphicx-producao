@@ -36,6 +36,10 @@ export const orderSchema = z.object({
   discount: decimal({ label: "Desconto", min: 0, max: 10_000_000 }),
   shipping: decimal({ label: "Frete", min: 0, max: 10_000_000 }),
   notes: optionalText(2000),
+  /** Só da equipe: nunca sai na impressão nem nos links do cliente. */
+  internal_notes: optionalText(2000),
+  /** Liberação do gerente para desconto acima do limite do vendedor. */
+  authorization_id: optionalUuid,
   items: z
     .array(orderItemSchema)
     .min(1, "Inclua pelo menos um item.")

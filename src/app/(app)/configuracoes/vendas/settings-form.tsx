@@ -109,7 +109,7 @@ export function SalesSettingsForm({
               className="min-h-11"
             />
             <p className="text-xs text-muted-foreground">
-              Quem tem a permissão de vendedor dá até este desconto sozinho.
+              Vale para vendas, pedidos e orçamentos: até este desconto, sem liberação.
             </p>
           </div>
           <div className="flex flex-col gap-2">

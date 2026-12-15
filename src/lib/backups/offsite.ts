@@ -48,7 +48,10 @@ export async function uploadOffsite(config: OffsiteConfig, path: string, bytes: 
  * bucket (README) apaga o que sobrar.
  */
 export async function removeOffsite(config: OffsiteConfig, paths: string[]) {
-  await Promise.allSettled(
+  const results = await Promise.allSettled(
     paths.map((p) => config.client.fetch(objectUrl(config, p), { method: "DELETE" })),
   );
+  // Devolve quantas remoções falharam (rede ou resposta de erro; 404 conta como já removido).
+  return results.filter((r) => r.status === "rejected" || (!r.value.ok && r.value.status !== 404))
+    .length;
 }

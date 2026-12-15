@@ -53,6 +53,6 @@ describe("cópia externa (R2)", () => {
       "fetch",
       vi.fn(async () => Promise.reject(new Error("rede"))),
     );
-    await expect(removeOffsite(config, ["a/b", "a/c"])).resolves.toBeUndefined();
+    await expect(removeOffsite(config, ["a/b", "a/c"])).resolves.toBe(2);
   });
 });

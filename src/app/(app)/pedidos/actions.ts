@@ -41,7 +41,9 @@ export async function saveOrder(
     discount: v.discount,
     shipping: v.shipping,
     notes: v.notes,
+    internal_notes: v.internal_notes ?? "",
   };
+  const authorization = v.authorization_id ?? undefined;
   const items = v.items.map((i) => ({
     id: i.id,
     variant_id: i.variant_id,
@@ -59,6 +61,7 @@ export async function saveOrder(
       p_order: id,
       p_fields: fields,
       p_items: items,
+      p_authorization: authorization,
     });
     if (error) {
       return {
@@ -76,6 +79,7 @@ export async function saveOrder(
     p_status: status,
     p_fields: fields,
     p_items: items,
+    p_authorization: authorization,
   });
   if (error || !data) {
     return {

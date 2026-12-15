@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/kit/page-header";
 import { requirePlatformAdmin } from "@/lib/auth/dal";
 import { backupKeyFromEnv } from "@/lib/backups/crypto";
 import { offsiteFromEnv } from "@/lib/backups/offsite";
-import { KEEP_AUTOMATIC } from "@/lib/backups/organization-backup";
+import { BACKUP_KEY_MISSING_MESSAGE, KEEP_AUTOMATIC } from "@/lib/backups/organization-backup";
 import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { BackupNowButton } from "./backup-button";
@@ -150,14 +150,11 @@ async function Backups() {
 function ConfigNotice() {
   const problems: string[] = [];
   try {
-    if (!backupKeyFromEnv()) {
-      problems.push(
-        "A chave de criptografia (BACKUP_ENCRYPTION_KEY) não está configurada: os próximos backups sairão só compactados, sem criptografia.",
-      );
-    }
+    // Só o resultado (existe ou não) vai para a tela; o valor da chave nunca sai do servidor.
+    if (!backupKeyFromEnv()) problems.push(BACKUP_KEY_MISSING_MESSAGE);
   } catch {
     problems.push(
-      "A chave de criptografia (BACKUP_ENCRYPTION_KEY) é inválida: os backups vão falhar até ela ser corrigida na Vercel.",
+      "Backup desligado: a chave de criptografia configurada no servidor é inválida e precisa ser corrigida.",
     );
   }
   try {

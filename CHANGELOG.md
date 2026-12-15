@@ -4,6 +4,16 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+### Alterado
+
+- **Desconto em pedidos e orçamentos:** os limites de desconto (vendedor e, com a liberação do gerente, gerente) passam a valer também para pedidos e orçamentos, não só para vendas. No formulário, o desconto mostra o percentual e, acima do limite, o botão **Pedir liberação ao gerente**. Editar um pedido sem aumentar um desconto já liberado não pede nova liberação.
+- **Cancelar pedido** (ou reabrir um cancelado) passa a exigir a mesma permissão que cancela vendas (**Cancelar pedidos e vendas**). Cancelar um orçamento recusado continua com quem gerencia pedidos.
+- **Observação interna:** o pedido ganha um campo que só a equipe vê e que nunca sai na impressão, na etiqueta nem nos links do cliente. O motivo do cancelamento também deixa de sair na venda impressa.
+- **Venda "Pagamento recebido agora":** só dá baixa na conta para quem tem permissão de gerenciar o financeiro. Para os demais, a venda é lançada e a conta fica em aberto até o financeiro dar baixa.
+- **Links do cliente** (proposta e arte): só quem gerencia pedidos (ou artes, no caso da arte) vê o link na tela.
+- **Custo e margem:** custo médio dos insumos, valor do estoque e margem do produto só aparecem para quem vê o financeiro ou gerencia cadastros.
+- **Backup:** sem a chave de criptografia configurada no servidor, o backup não é gravado, e a tela da plataforma mostra o aviso "Backup desligado". A faxina de backups antigos registra as falhas e tenta de novo na próxima vez.
+
 ### Corrigido
 
 - **Erros que pareciam "vazio" ou "deu certo":** a ficha técnica é trocada de uma vez só, então uma falha ao salvar mantém a ficha antiga. Quando o banco não responde, as telas do Início, Financeiro, Estoque, PCP e Expedição mostram "Não foi possível carregar" em vez de listas vazias ou R$ 0,00, e o PCP e a Expedição avisam quando a lista foi cortada no limite. Dar baixa, reabrir ou cancelar uma conta que já tinha sido alterada avisa em vez de dizer que deu certo. A API responde erro (500) em vez de lista vazia. A TV, numa queda passageira, mostra "Sem conexão" e tenta de novo, sem esquecer o pareamento. Também foram ajustados modelos de etiqueta, a loja da Shopee e uma tela de erro em português com "Tentar de novo".

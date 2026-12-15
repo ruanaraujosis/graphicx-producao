@@ -17,14 +17,6 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { type PickerOption, SearchPicker } from "@/components/kit/search-picker";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -35,7 +27,8 @@ import { formatPhone } from "@/lib/documents";
 import { searchCustomers } from "../../pedidos/actions";
 import type { PaymentOption, VariantOption } from "../../pedidos/data";
 import { NewCustomerButton } from "../../pedidos/new-customer";
-import { authorizeDiscount, createSale, customerOverdue, type OverdueInfo } from "../actions";
+import { createSale, customerOverdue, type OverdueInfo } from "../actions";
+import { ManagerDialog, type DiscountAuthorization } from "../manager-dialog";
 
 type Line = {
   key: string;
@@ -60,7 +53,7 @@ export type SaleSettings = {
   defaultNote: string;
 };
 
-type Authorization = { id: string; percent: number; managerName: string };
+type Authorization = DiscountAuthorization;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -73,6 +66,7 @@ export function SaleForm({
   settings,
   canDiscount,
   canEditRecipePrice,
+  canReceive,
 }: {
   variants: VariantOption[];
   payments: PaymentOption[];
@@ -81,6 +75,8 @@ export function SaleForm({
   settings: SaleSettings;
   canDiscount: boolean;
   canEditRecipePrice: boolean;
+  /** Dá baixa na conta ("pagamento recebido"): só com financeiro.gerenciar. */
+  canReceive: boolean;
 }) {
   const [channel, setChannel] = useState<Channel>("balcao");
   const [lines, setLines] = useState<Line[]>([]);
@@ -210,7 +206,7 @@ export function SaleForm({
         payment_method_id: payment || null,
         discount,
         notes,
-        paid,
+        paid: canReceive && paid,
         authorization_id: needsManager && authorization ? authorization.id : null,
         items: lines.map((l) => ({
           variant_id: l.variantId,
@@ -237,7 +233,8 @@ export function SaleForm({
         <div>
           <p className="font-heading text-2xl font-bold">Venda #{done.number} lançada</p>
           <p className="text-muted-foreground">
-            {formatCurrency(done.total)} · estoque baixado{paid ? " · pagamento recebido" : ""}
+            {formatCurrency(done.total)} · estoque baixado
+            {canReceive && paid ? " · pagamento recebido" : " · conta em aberto no financeiro"}
           </p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:flex-row">
@@ -581,10 +578,16 @@ export function SaleForm({
           />
         </div>
 
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <Switch checked={paid} onCheckedChange={setPaid} />
-          Pagamento recebido agora
-        </label>
+        {canReceive ? (
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <Switch checked={paid} onCheckedChange={setPaid} />
+            Pagamento recebido agora
+          </label>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            A conta fica em aberto até o financeiro dar baixa.
+          </p>
+        )}
 
         <dl className="flex flex-col gap-1 border-t pt-3 text-sm">
           <div className="flex justify-between">
@@ -627,124 +630,5 @@ export function SaleForm({
         }}
       />
     </div>
-  );
-}
-
-/** O gerente digita o próprio usuário e senha no aparelho do vendedor. */
-function ManagerDialog({
-  open,
-  onOpenChange,
-  percent,
-  onAuthorized,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  percent: number;
-  onAuthorized: (a: Authorization) => void;
-}) {
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
-  const [needsCode, setNeedsCode] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-
-  const close = (next: boolean) => {
-    if (!next) {
-      setPassword("");
-      setCode("");
-      setNeedsCode(false);
-      setError(null);
-    }
-    onOpenChange(next);
-  };
-
-  const submit = (event: React.FormEvent) => {
-    event.preventDefault();
-    start(async () => {
-      const r = await authorizeDiscount({ identifier, password, code, percent });
-      if (r.ok) {
-        setPassword("");
-        setCode("");
-        setNeedsCode(false);
-        setError(null);
-        onAuthorized({ id: r.authorizationId, percent, managerName: r.managerName });
-      } else {
-        setError(r.error);
-        if (r.needsCode) setNeedsCode(true);
-      }
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Liberação do gerente</DialogTitle>
-            <DialogDescription>
-              Desconto de {percent.toLocaleString("pt-BR")}%. O gerente digita o próprio usuário e
-              senha; vale só para esta venda, por 5 minutos. A sessão do vendedor não muda.
-            </DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="mgr-identifier">E-mail ou usuário do gerente</Label>
-            <Input
-              id="mgr-identifier"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              className="min-h-11"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="mgr-password">Senha do gerente</Label>
-            <Input
-              id="mgr-password"
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="min-h-11"
-            />
-          </div>
-          {needsCode && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="mgr-code">Código do app autenticador do gerente</Label>
-              <Input
-                id="mgr-code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={7}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="min-h-11 text-center tracking-widest"
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              onClick={() => close(false)}
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" className="min-h-11" disabled={pending}>
-              {pending ? <Loader2 className="animate-spin" /> : <KeyRound />}
-              Liberar desconto
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

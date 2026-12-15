@@ -93,7 +93,7 @@ async function Pedido({ params }: { params: Params }) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, tracking_code, cancel_reason, quote_valid_until, quote_terms, quote_sent_at, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, internal_notes, tracking_code, cancel_reason, quote_valid_until, quote_terms, quote_sent_at, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -110,7 +110,8 @@ async function Pedido({ params }: { params: Params }) {
       .eq("order_id", id)
       .order("created_at", { ascending: false })
       .limit(300),
-    can(perms, ["pedidos.ver", "artes.ver"])
+    // O token do link do cliente só vai para quem gerencia (o RLS confere de novo).
+    can(perms, ["pedidos.gerenciar", "artes.gerenciar"])
       ? supabase
           .from("art_links")
           .select("id, token, expires_at")
@@ -162,14 +163,16 @@ async function Pedido({ params }: { params: Params }) {
           .select("id, version_id, decision, comment, responder_name, created_at")
           .eq("order_id", id)
           .order("created_at", { ascending: true }),
-        supabase
-          .from("quote_links")
-          .select("token")
-          .eq("order_id", id)
-          .is("revoked_at", null)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
+        can(perms, "pedidos.gerenciar")
+          ? supabase
+              .from("quote_links")
+              .select("token")
+              .eq("order_id", id)
+              .is("revoked_at", null)
+              .order("created_at", { ascending: false })
+              .limit(1)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
         supabase.rpc("quote_status", { p_order: id }),
       ])
     : [{ data: [] }, { data: [] }, { data: null }, { data: null }];
@@ -872,6 +875,14 @@ async function Pedido({ params }: { params: Params }) {
           {order.notes && (
             <Card title="Observações">
               <p className="text-sm whitespace-pre-line">{order.notes}</p>
+            </Card>
+          )}
+          {order.internal_notes && (
+            <Card title="Observação interna">
+              <p className="text-sm whitespace-pre-line">{order.internal_notes}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Só a equipe vê. Não sai na impressão.
+              </p>
             </Card>
           )}
         </div>

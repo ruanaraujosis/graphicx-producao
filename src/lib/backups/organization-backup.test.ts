@@ -14,6 +14,7 @@ function fakeDb(data: Record<string, Record<string, unknown>[]>) {
       const filters: [string, unknown][] = [];
       let range: [number, number] | null = null;
       let inFilter: [string, unknown[]] | null = null;
+      let orderBy: string | null = null;
       const rows = () =>
         (data[table] ?? []).filter(
           (r) =>
@@ -24,9 +25,14 @@ function fakeDb(data: Record<string, Record<string, unknown>[]>) {
         select: () => q,
         eq: (k: string, v: unknown) => (filters.push([k, v]), q),
         in: (k: string, v: unknown[]) => ((inFilter = [k, v]), q),
+        order: (k: string) => ((orderBy = k), q),
+        limit: (n: number) => Promise.resolve({ data: rows().slice(0, n), error: null }),
         range: (a: number, b: number) => {
           range = [a, b];
-          return Promise.resolve({ data: rows().slice(range[0], range[1] + 1), error: null });
+          const sorted = orderBy
+            ? [...rows()].sort((x, y) => String(x[orderBy!]).localeCompare(String(y[orderBy!])))
+            : rows();
+          return Promise.resolve({ data: sorted.slice(range[0], range[1] + 1), error: null });
         },
         single: () =>
           Promise.resolve({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: "x" } }),
@@ -62,5 +68,37 @@ describe("backup por gráfica", () => {
     expect(file.tables.customers).toEqual([{ id: "c1", organization_id: "A" }]);
     expect(file.tables.marketplace_jobs).toBeUndefined();
     expect(file.members).toEqual([{ user_id: "u1", username: "ana", full_name: "Ana" }]);
+  });
+});
+
+describe("chave de criptografia obrigatória", () => {
+  it("sem chave, a decisão é recusar com mensagem clara", async () => {
+    const { requireBackupKey, BACKUP_KEY_MISSING_MESSAGE } = await import("./organization-backup");
+    expect(() => requireBackupKey(undefined)).toThrow(BACKUP_KEY_MISSING_MESSAGE);
+    expect(() => requireBackupKey("   ")).toThrow(BACKUP_KEY_MISSING_MESSAGE);
+    expect(() => requireBackupKey("curta")).toThrow("inválida");
+    const valid = Buffer.alloc(32, 7).toString("base64");
+    expect(requireBackupKey(valid).key).toHaveLength(32);
+  });
+
+  it("backupOrganization recusa sem chave e não toca no banco", async () => {
+    const { backupOrganization } = await import("./organization-backup");
+    vi.stubEnv("BACKUP_ENCRYPTION_KEY", "");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(backupOrganization("A", "manual")).rejects.toThrow("Backup desligado");
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it("rotina diária devolve recusado e não faz nenhum backup", async () => {
+    const { runDailyBackups } = await import("./organization-backup");
+    vi.stubEnv("BACKUP_ENCRYPTION_KEY", "");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = await runDailyBackups();
+    expect(result.recusado).toContain("Backup desligado");
+    expect(result.feitos).toBe(0);
+    log.mockRestore();
+    vi.unstubAllEnvs();
   });
 });

@@ -241,6 +241,12 @@ select results_eq(
   $$ values (20.000::numeric, 3.000::numeric) $$,
   'virar pedido reserva insumos e peças prontas');
 
+-- Cancelar pedido exige pedidos.cancelar: a Atendimento recebe a permissão aqui.
+set local "request.jwt.claims" to '{}';
+update public.organization_roles set permissions = permissions || '{pedidos.cancelar}'
+ where organization_id = '10000000-0000-0000-0000-00000000000a' and name = 'Atendimento';
+set local "request.jwt.claims" to
+  '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated","aal":"aal1"}';
 set local role authenticated;
 select throws_ok(
   $$ select public.change_order_status('50000000-0000-0000-0000-000000000002', 'cancelado') $$,
@@ -259,6 +265,10 @@ select is((select count(*) from public.order_events where order_id = '50000000-0
 -- -----------------------------------------------------------------------------
 -- Gravação atômica (create_order / update_order)
 -- -----------------------------------------------------------------------------
+-- Os descontos abaixo (25%) ficam dentro do limite do vendedor desta gráfica.
+insert into public.sales_settings (organization_id, seller_max_discount, manager_max_discount)
+values ('10000000-0000-0000-0000-00000000000a', 30, 50)
+on conflict (organization_id) do update set seller_max_discount = 30, manager_max_discount = 50;
 set local role authenticated;
 
 select lives_ok(
