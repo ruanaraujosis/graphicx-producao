@@ -47,7 +47,7 @@ set local role authenticated;
 
 select throws_ok(
   $$ select public.create_order('10000000-0000-0000-0000-000000000ab1', 'orcamento',
-       '{"customer_name":"X","discount":20}', '[{"description":"Banner","quantity":1,"unit_price":100}]') $$,
+       '{"customer_name":"Cliente X","discount":20}', '[{"description":"Banner","quantity":1,"unit_price":100}]') $$,
   '42501', null, 'orçamento com 20% sem liberação é recusado');
 
 select public.create_order('10000000-0000-0000-0000-000000000ab1', 'novo',
@@ -62,10 +62,10 @@ select throws_ok(
   format($$ update public.orders set discount = 25 where id = %L $$, :'p10'),
   '42501', null, 'update direto na tabela também respeita o teto');
 select throws_ok(
-  format($ update public.order_items set unit_price = 50 where order_id = %L $, :'p10'),
+  format($$ update public.order_items set unit_price = 50 where order_id = %L $$, :'p10'),
   '42501', null, 'baratear os itens para subir o percentual também é recusado');
 select throws_ok(
-  format($ update public.orders set channel = 'shopee', discount = 90 where id = %L $, :'p10'),
+  format($$ update public.orders set channel = 'shopee', discount = 90 where id = %L $$, :'p10'),
   '42501', null, 'trocar o canal para Shopee não escapa do teto');
 reset role;
 
@@ -75,9 +75,9 @@ values ('70000000-0000-0000-0000-000000000ab2', '10000000-0000-0000-0000-0000000
         '00000000-0000-0000-0000-000000000ab2', 25, now() - interval '10 minutes', now() - interval '6 minutes');
 set local role authenticated;
 select throws_ok(
-  $ select public.create_order('10000000-0000-0000-0000-000000000ab1', 'novo',
-       '{"customer_name":"X","discount":20}', '[{"description":"Banner","quantity":1,"unit_price":100}]',
-       '70000000-0000-0000-0000-000000000ab2') $,
+  $$ select public.create_order('10000000-0000-0000-0000-000000000ab1', 'novo',
+       '{"customer_name":"Cliente X","discount":20}', '[{"description":"Banner","quantity":1,"unit_price":100}]',
+       '70000000-0000-0000-0000-000000000ab2') $$,
   '42501', null, 'liberação vencida é recusada');
 reset role;
 
@@ -88,18 +88,18 @@ set local "request.jwt.claims" to
   '{"sub":"00000000-0000-0000-0000-000000000ab1","role":"authenticated","aal":"aal1"}';
 set local role authenticated;
 select lives_ok(
-  format($ select public.update_order(%L, '{"customer_name":"Bia Souza","discount":20}',
-       '[{"description":"Banner","quantity":1,"unit_price":100}]') $, :'p10'),
+  format($$ select public.update_order(%L, '{"customer_name":"Bia Souza","discount":20}',
+       '[{"description":"Banner","quantity":1,"unit_price":100}]') $$, :'p10'),
   'pedido antigo: editar mantendo o desconto não pede liberação');
 select throws_ok(
-  format($ select public.update_order(%L, '{"customer_name":"Bia Souza","discount":22}',
-       '[{"description":"Banner","quantity":1,"unit_price":100}]') $, :'p10'),
+  format($$ select public.update_order(%L, '{"customer_name":"Bia Souza","discount":22}',
+       '[{"description":"Banner","quantity":1,"unit_price":100}]') $$, :'p10'),
   '42501', null, 'pedido antigo: subir o desconto pede liberação');
 reset role;
 
 select results_eq(
-  format($ select notes, internal_notes from public.orders where id = %L $, :'p10'),
-  $ values (null::text, 'Cliente atrasa pagamento'::text) $,
+  format($$ select notes, internal_notes from public.orders where id = %L $$, :'p10'),
+  $$ values (null::text, 'Cliente atrasa pagamento'::text) $$,
   'observação interna gravada separada da observação impressa (e mantida na edição)');
 
 -- Gerente libera 25%.
@@ -140,7 +140,7 @@ select throws_ok(
   format($$ select public.change_order_status(%L, 'cancelado', 'Cliente desistiu') $$, :'p10'),
   '42501', null, 'sem pedidos.cancelar não cancela pedido');
 select throws_ok(
-  format($ select public.change_order_status(%L, 'orcamento') $, :'p10'),
+  format($$ select public.change_order_status(%L, 'orcamento') $$, :'p10'),
   '42501', null, 'voltar o pedido para orçamento também exige pedidos.cancelar');
 select lives_ok(
   format($$ select public.change_order_status(%L, 'cancelado', 'Cliente recusou') $$, :'q20'),
@@ -149,7 +149,7 @@ reset role;
 -- O gatilho vale também dentro de funções security definer (aqui, como superusuário
 -- com as credenciais da Atendimento).
 select throws_ok(
-  format($ update public.orders set status = 'cancelado', cancel_reason = 'x' where id = %L $, :'p10'),
+  format($$ update public.orders set status = 'cancelado', cancel_reason = 'x' where id = %L $$, :'p10'),
   '42501', 'Sem permissão para cancelar ou reabrir pedidos.', 'o gatilho barra quem não tem pedidos.cancelar');
 
 set local "request.jwt.claims" to

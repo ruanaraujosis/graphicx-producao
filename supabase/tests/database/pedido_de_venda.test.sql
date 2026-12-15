@@ -73,19 +73,19 @@ select public.create_sale('10000000-0000-0000-0000-0000000009a1',
 
 select throws_ok(
   $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1',
-       '{"customer_name":"X","discount":20}',
+       '{"customer_name":"Cliente X","discount":20}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a1","description":"Caneca","quantity":10}]', true) $$,
   '42501', null, 'desconto acima de 15% sem liberação é recusado');
 select throws_ok(
-  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"X"}',
+  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"Cliente X"}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a1","description":"Caneca","quantity":1,"unit_price":1}]', true) $$,
   '42501', null, 'preço de produto pronto não muda na venda');
 select throws_ok(
-  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"X"}',
+  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"Cliente X"}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a2","description":"Banner","quantity":1,"unit_price":40}]', true) $$,
   '42501', null, 'sem pedidos.alterar_preco, produto com ficha mantém o preço');
 select throws_ok(
-  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"X"}',
+  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"Cliente X"}',
        '[{"description":"Avulso","quantity":1,"unit_price":5}]', true) $$,
   '22023', null, 'venda só com produto do cadastro');
 select throws_ok(
@@ -125,13 +125,13 @@ select public.create_sale('10000000-0000-0000-0000-0000000009a1',
   true, '70000000-0000-0000-0000-0000000009a1') as venda2 \gset
 select throws_ok(
   $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1',
-       '{"customer_name":"X","discount":20}',
+       '{"customer_name":"Cliente X","discount":20}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a1","description":"Caneca","quantity":10}]',
        true, '70000000-0000-0000-0000-0000000009a1') $$,
   '42501', null, 'a mesma liberação não vale duas vezes');
 select throws_ok(
   $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1',
-       '{"customer_name":"X","discount":40}',
+       '{"customer_name":"Cliente X","discount":40}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a1","description":"Caneca","quantity":10}]', true) $$,
   '42501', null, 'acima do limite do gerente é sempre recusado');
 reset role;
@@ -184,7 +184,7 @@ set local "request.jwt.claims" to
   '{"sub":"00000000-0000-0000-0000-0000000009a3","role":"authenticated","aal":"aal1"}';
 set local role authenticated;
 select throws_ok(
-  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"X"}',
+  $$ select public.create_sale('10000000-0000-0000-0000-0000000009a1', '{"customer_name":"Cliente X"}',
        '[{"variant_id":"40000000-0000-0000-0000-0000000009a1","description":"Caneca","quantity":1}]', true) $$,
   '42501', null, 'produção não lança venda');
 select throws_ok(
