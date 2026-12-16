@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
+import { FILES_BUCKET, isFilePathOf } from "@/lib/files/rules";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { customerSchema } from "./schema";
 
@@ -43,14 +45,16 @@ export async function saveCustomer(
   });
 }
 
-/** LGPD: remove os dados pessoais do cliente (cadastro, pedidos, a receber e auditoria). */
+/** LGPD: remove os dados pessoais do cliente (cadastro, pedidos, propostas, contas, arquivos e auditoria). */
 export async function anonymizeCustomer(id: string): Promise<ActionResult> {
-  await requireOrg("lgpd.gerenciar");
+  const { membership } = await requireOrg("lgpd.gerenciar");
   const valid = z.uuid().safeParse(id);
   if (!valid.success) return { ok: false, error: "Cliente inválido." };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("anonymize_customer", { p_customer: valid.data });
+  const { data: removed, error } = await supabase.rpc("anonymize_customer", {
+    p_customer: valid.data,
+  });
   if (error) {
     return {
       ok: false,
@@ -58,5 +62,22 @@ export async function anonymizeCustomer(id: string): Promise<ActionResult> {
     };
   }
   revalidatePath("/cadastros/clientes");
+  revalidatePath("/arquivos");
+
+  // O banco já autorizou e apagou os registros; os arquivos só do cliente saem do Storage.
+  const paths = (removed ?? []).filter((p) => isFilePathOf(p, membership.organizationId));
+  if (paths.length > 0) {
+    const { error: storageError } = await createAdminClient()
+      .storage.from(FILES_BUCKET)
+      .remove(paths);
+    if (storageError) {
+      console.error("LGPD: falha ao remover arquivos do Storage", storageError.message);
+      return {
+        ok: true,
+        message:
+          "Dados pessoais removidos, mas alguns arquivos não saíram do armazenamento. Avise o suporte.",
+      };
+    }
+  }
   return { ok: true, message: "Dados pessoais removidos. Os pedidos e valores foram mantidos." };
 }

@@ -43,7 +43,9 @@ async function Vendas({ searchParams }: { searchParams: Params }) {
   const raw = await searchParams;
   const { q, page, from, to } = parseListParams(raw);
   const period: Period =
-    typeof raw.periodo === "string" && raw.periodo in PERIODS ? (raw.periodo as Period) : "hoje";
+    typeof raw.periodo === "string" && Object.hasOwn(PERIODS, raw.periodo)
+      ? (raw.periodo as Period)
+      : "hoje";
   const org = membership.organizationId;
   const days = PERIODS[period].days;
   const since = days === null ? null : `${addDays(todayIso(), -days)}T00:00:00-03:00`;

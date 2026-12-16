@@ -83,7 +83,13 @@ function fields(categories: readonly FieldOption[], editing: boolean): FieldConf
       hint: "Vira o prazo de postagem na Shopee.",
     },
     { name: "description", label: "Descrição", type: "textarea" },
-    { name: "ncm", label: "NCM", inputMode: "numeric", half: true, hint: "8 dígitos (NF-e)." },
+    {
+      name: "ncm",
+      label: "NCM",
+      inputMode: "numeric",
+      half: true,
+      hint: "8 dígitos (dados fiscais).",
+    },
     {
       name: "cest",
       label: "CEST",

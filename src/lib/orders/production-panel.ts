@@ -38,7 +38,9 @@ export const PANEL_SECTORS = {
 export type PanelSector = keyof typeof PANEL_SECTORS;
 
 export function parseSector(value: unknown): PanelSector {
-  return typeof value === "string" && value in PANEL_SECTORS ? (value as PanelSector) : "tudo";
+  return typeof value === "string" && Object.hasOwn(PANEL_SECTORS, value)
+    ? (value as PanelSector)
+    : "tudo";
 }
 
 export type PanelOrder = {

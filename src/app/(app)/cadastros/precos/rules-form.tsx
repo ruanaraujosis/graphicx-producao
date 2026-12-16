@@ -46,7 +46,8 @@ export function ChannelRulesForm({
     <form onSubmit={submit} className="flex flex-col gap-4">
       <ul className="divide-y overflow-hidden rounded-2xl border bg-card shadow-sm">
         {SALES_CHANNELS.map((channel) => {
-          const pct = parseDecimal(values[channel]);
+          // Em branco = sem ajuste (0%).
+          const pct = values[channel].trim() === "" ? 0 : parseDecimal(values[channel]);
           const example =
             pct === undefined || Number.isNaN(pct)
               ? null
@@ -64,6 +65,7 @@ export function ChannelRulesForm({
                 <Input
                   id={id}
                   inputMode="decimal"
+                  placeholder="0"
                   className="w-24 text-right"
                   value={values[channel]}
                   disabled={!canManage}

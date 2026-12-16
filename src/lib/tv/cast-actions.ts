@@ -3,11 +3,11 @@
 import { requireOrg } from "@/lib/auth/dal";
 import type { ActionResult } from "@/lib/crud";
 import { createClient } from "@/lib/supabase/server";
-import { isTvScreen, TV_SCREENS } from "./screens";
+import { isTvScreen, TV_CAST_PERMISSIONS, TV_SCREENS } from "./screens";
 
-/** TVs da gráfica para o "Reproduzir na TV" (qualquer pessoa da gráfica vê). */
+/** TVs da gráfica para o "Reproduzir na TV" (quem configura a gráfica ou gerencia a produção). */
 export async function listCastTargets() {
-  const { membership } = await requireOrg();
+  const { membership } = await requireOrg(TV_CAST_PERMISSIONS);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("tv_cast_targets", {
     p_org: membership.organizationId,
@@ -31,7 +31,7 @@ export async function listCastTargets() {
 
 /** Manda a tela para a TV (ou, com screen nulo, volta a girar as telas). */
 export async function castToTv(deviceId: string, screen: string | null): Promise<ActionResult> {
-  await requireOrg();
+  await requireOrg(TV_CAST_PERMISSIONS);
   if (!/^[0-9a-f-]{36}$/i.test(deviceId)) return { ok: false, error: "TV inválida." };
   if (screen !== null && !isTvScreen(screen)) return { ok: false, error: "Tela inválida." };
   const supabase = await createClient();

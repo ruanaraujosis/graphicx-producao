@@ -10,11 +10,11 @@ export default function LoginPage() {
     <div className="grid min-h-dvh lg:grid-cols-2">
       {/* Painel da marca (desktop) */}
       {/* Cores fixas (não seguem o tema): o painel é sempre o azul-marinho da marca. */}
-      <div className="relative hidden overflow-hidden bg-linear-to-br from-[#14287a] via-[#123a7f] to-[#0e7c86] p-12 text-white lg:flex lg:flex-col lg:justify-between">
+      <div className="relative hidden overflow-hidden bg-linear-to-br from-login-from via-login-via to-login-to p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <Logo inverse className="relative z-10 text-white" />
         <div className="relative z-10 max-w-md">
           <p className="font-heading text-4xl leading-tight font-bold">
-            A gestão completa da sua <span className="text-[#7cc4fa]">gráfica</span>.
+            A gestão completa da sua <span className="text-login-accent">gráfica</span>.
           </p>
           <p className="mt-4 text-white/80">
             Pedidos de todos os canais, aprovação de artes, produção, estoque e expedição em um só
@@ -29,8 +29,16 @@ export default function LoginPage() {
           preserveAspectRatio="none"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-48 w-full"
         >
-          <path d="M0 120 C150 40 300 200 600 90 L600 200 L0 200 Z" fill="#42a5f5" opacity="0.35" />
-          <path d="M0 160 C200 90 380 210 600 140 L600 200 L0 200 Z" fill="#42a5f5" opacity="0.5" />
+          <path
+            d="M0 120 C150 40 300 200 600 90 L600 200 L0 200 Z"
+            className="fill-login-wave"
+            opacity="0.35"
+          />
+          <path
+            d="M0 160 C200 90 380 210 600 140 L600 200 L0 200 Z"
+            className="fill-login-wave"
+            opacity="0.5"
+          />
         </svg>
       </div>
 

@@ -201,7 +201,7 @@ async function ArtePublica({ params }: { params: PageProps<"/a/[token]">["params
         <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm">
           <h2 className="font-semibold">Enviar arquivos</h2>
           <p className="text-sm text-muted-foreground">
-            Logo, fotos, textos ou referências (até 50 MB por arquivo).
+            Logo, fotos ou referências em PDF, imagem, AI, CDR, PSD ou ZIP (até 50 MB por arquivo).
           </p>
           <ClientUploader token={token} />
           {(filesRes.data ?? []).length > 0 && (

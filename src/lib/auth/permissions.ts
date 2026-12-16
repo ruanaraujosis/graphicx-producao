@@ -72,7 +72,7 @@ export const PERMISSION_MODULES = [
   {
     key: "nfe",
     label: "NF-e",
-    description: "Consulta, emissão e cancelamento de notas.",
+    description: "Notas emitidas fora do sistema: anexar e consultar.",
     actions: ["ver", "gerenciar"],
   },
   {

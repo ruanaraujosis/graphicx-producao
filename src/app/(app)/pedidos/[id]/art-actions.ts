@@ -1,5 +1,6 @@
 "use server";
 
+import { discardStoredObject } from "@/lib/files/stored-object";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
@@ -123,7 +124,7 @@ export async function publishProof(input: {
   if (downloadError || !blob)
     return { ok: false, error: "Não foi possível ler o arquivo enviado." };
   if (blob.size > MAX_PROOF_BYTES) {
-    await admin.storage.from(ART_BUCKET).remove([input.path]);
+    await discardStoredObject(admin.storage.from(ART_BUCKET), input.path);
     return { ok: false, error: "Arquivo grande demais para prova (máximo 25 MB)." };
   }
 
@@ -135,7 +136,7 @@ export async function publishProof(input: {
       ? await watermarkPdf(source, `Pedido ${orderNumber(order.number)} · ${membership.name}`)
       : await watermarkImage(source, `Pedido ${orderNumber(order.number)}`);
   } catch (e) {
-    await admin.storage.from(ART_BUCKET).remove([input.path]);
+    await discardStoredObject(admin.storage.from(ART_BUCKET), input.path);
     return {
       ok: false,
       error:
@@ -156,7 +157,7 @@ export async function publishProof(input: {
     .from(ART_BUCKET)
     .upload(proofPath, marked, { contentType: proofMime, upsert: false });
   // O original sem marca não fica guardado.
-  await admin.storage.from(ART_BUCKET).remove([input.path]);
+  await discardStoredObject(admin.storage.from(ART_BUCKET), input.path);
   if (uploadError) return { ok: false, error: "Não foi possível salvar a prova." };
 
   const { error } = await supabase.from("art_versions").insert({
@@ -167,7 +168,7 @@ export async function publishProof(input: {
     note: input.note?.trim() || null,
   });
   if (error) {
-    await admin.storage.from(ART_BUCKET).remove([proofPath]);
+    await discardStoredObject(admin.storage.from(ART_BUCKET), proofPath);
     return {
       ok: false,
       error: dbErrorMessage(error, { fallback: "Não foi possível registrar a prova." }),

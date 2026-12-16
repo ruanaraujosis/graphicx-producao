@@ -4,7 +4,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
 import { dbErrorMessage, type ActionResult } from "@/lib/crud";
-import { FILES_BUCKET, fileProblem, filePath, isFilePathOf, parseTags } from "@/lib/files/rules";
+import {
+  ALLOWED_EXTENSIONS,
+  FILES_BUCKET,
+  MAX_FILE_BYTES,
+  displayFileName,
+  fileProblem,
+  filePath,
+  fileTypeOf,
+  isFilePathOf,
+  parseTags,
+} from "@/lib/files/rules";
+import { checkStoredObject, discardStoredObject } from "@/lib/files/stored-object";
 import { createClient } from "@/lib/supabase/server";
 
 const uuid = z.uuid();
@@ -50,17 +61,37 @@ export async function registerFile(input: z.input<typeof registerSchema>): Promi
   if (!parsed.success) return { ok: false, error: "Dados do arquivo inválidos." };
   const d = parsed.data;
   const org = membership.organizationId;
-  const problem = fileProblem(d.name, d.size);
-  if (problem) return { ok: false, error: problem };
   if (!isFilePathOf(d.path, org)) return { ok: false, error: "Arquivo inválido." };
+  const name = displayFileName(d.name);
+  const problem = fileProblem(name, d.size);
+  if (problem) return { ok: false, error: problem };
 
   const supabase = await createClient();
+  // Tamanho e tipo valem como estão no Storage, não como o navegador informou.
+  const bucket = supabase.storage.from(FILES_BUCKET);
+  const checked = await checkStoredObject(bucket, d.path, name, {
+    maxBytes: MAX_FILE_BYTES,
+    allowedExtensions: ALLOWED_EXTENSIONS,
+  });
+  if (!checked.ok) {
+    // Só tira do Storage um envio recusado que ainda não foi registrado.
+    if (checked.rejected) {
+      const { data: registered } = await supabase
+        .from("file_assets")
+        .select("id")
+        .eq("storage_path", d.path)
+        .maybeSingle();
+      if (!registered) await discardStoredObject(bucket, d.path);
+    }
+    return { ok: false, error: checked.error };
+  }
+
   const { error } = await supabase.from("file_assets").insert({
     organization_id: org,
-    name: d.name,
+    name,
     storage_path: d.path,
-    mime_type: d.mimeType || null,
-    size_bytes: d.size,
+    mime_type: checked.object.contentType,
+    size_bytes: checked.object.size,
     folder_id: d.folderId ?? null,
     tags: parseTags(d.tags ?? []),
     customer_id: d.customerId ?? null,
@@ -69,7 +100,7 @@ export async function registerFile(input: z.input<typeof registerSchema>): Promi
   });
   if (error) {
     // Sem o registro, o arquivo enviado não aparece em lugar nenhum: tira do Storage.
-    await supabase.storage.from(FILES_BUCKET).remove([d.path]);
+    await discardStoredObject(bucket, d.path);
     return {
       ok: false,
       error: dbErrorMessage(error, { fallback: "Não foi possível salvar o arquivo." }),
@@ -92,10 +123,12 @@ export async function updateFile(input: z.input<typeof updateSchema>): Promise<A
   const parsed = updateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Dados inválidos." };
   const d = parsed.data;
+  const name = displayFileName(d.name);
+  if (!fileTypeOf(name)) return { ok: false, error: "Mantenha a extensão do arquivo no nome." };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("file_assets")
-    .update({ name: d.name, folder_id: d.folderId ?? null, tags: parseTags(d.tags) })
+    .update({ name, folder_id: d.folderId ?? null, tags: parseTags(d.tags) })
     .eq("id", d.id)
     .eq("organization_id", membership.organizationId)
     .select("order_id, product_id")

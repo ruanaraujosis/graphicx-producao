@@ -10,7 +10,8 @@ export type OsModel = keyof typeof OS_MODELS;
 export const OS_MODEL_COOKIE = "os_modelo";
 
 export function parseOsModel(...values: unknown[]): OsModel {
-  for (const v of values) if (typeof v === "string" && v in OS_MODELS) return v as OsModel;
+  for (const v of values)
+    if (typeof v === "string" && Object.hasOwn(OS_MODELS, v)) return v as OsModel;
   return "item";
 }
 

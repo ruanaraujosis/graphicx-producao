@@ -10,6 +10,9 @@ export const TV_SCREENS = {
 
 export type TvScreen = keyof typeof TV_SCREENS;
 
+/** Quem pode trocar a tela das TVs ("Reproduzir na TV"); o banco confere o mesmo. */
+export const TV_CAST_PERMISSIONS = ["configuracoes.gerenciar", "pcp.gerenciar"] as const;
+
 /** Tela da TV que corresponde à página aberta (nulo = a TV gira entre todas). */
 export function screenForPath(pathname: string): TvScreen | null {
   const first = pathname.split("/")[1] ?? "";
@@ -32,5 +35,5 @@ export function screenForPath(pathname: string): TvScreen | null {
 }
 
 export function isTvScreen(value: unknown): value is TvScreen {
-  return typeof value === "string" && value in TV_SCREENS;
+  return typeof value === "string" && Object.hasOwn(TV_SCREENS, value);
 }

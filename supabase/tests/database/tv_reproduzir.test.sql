@@ -1,4 +1,4 @@
--- "Reproduzir na TV": qualquer pessoa da gráfica manda a tela; outra gráfica não.
+-- "Reproduzir na TV": quem gerencia a produção ou as configurações manda a tela; outra gráfica não.
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;

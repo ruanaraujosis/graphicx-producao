@@ -1,5 +1,6 @@
 "use server";
 
+import { discardStoredObject } from "@/lib/files/stored-object";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireOrg } from "@/lib/auth/dal";
@@ -89,7 +90,7 @@ export async function attachInvoice(orderId: string, form: FormData): Promise<Ac
     { onConflict: "order_id" },
   );
   if (error) {
-    await supabase.storage.from(BUCKET).remove([path]);
+    await discardStoredObject(supabase.storage.from(BUCKET), path);
     return {
       ok: false,
       error:
@@ -99,7 +100,7 @@ export async function attachInvoice(orderId: string, form: FormData): Promise<Ac
     };
   }
   if (current?.storage_path && current.storage_path !== path)
-    await supabase.storage.from(BUCKET).remove([current.storage_path]);
+    await discardStoredObject(supabase.storage.from(BUCKET), current.storage_path);
 
   // Fila da integração (mesmo caminho do organizar envio): repete se a Shopee falhar.
   const { error: queueErr } = await admin().rpc("marketplace_enqueue", {

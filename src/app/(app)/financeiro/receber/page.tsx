@@ -42,7 +42,9 @@ async function Receber({ searchParams }: { searchParams: Params }) {
   const raw = await searchParams;
   const { q, page, from, to } = parseListParams(raw);
   const view: View =
-    typeof raw.ver === "string" && raw.ver in RECEIVABLE_VIEWS ? (raw.ver as View) : "abertas";
+    typeof raw.ver === "string" && Object.hasOwn(RECEIVABLE_VIEWS, raw.ver)
+      ? (raw.ver as View)
+      : "abertas";
   const today = todayIso();
   const supabase = await createClient();
 

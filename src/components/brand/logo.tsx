@@ -77,7 +77,7 @@ export function Logo({
       className={cn(
         "flex items-center gap-2.5",
         // Painel escuro fixo (login): gradiente claro, como no tema escuro.
-        inverse && "[--logo-from:#a78bfa] [--logo-to:#5b7cf0]",
+        inverse && "[--logo-from:var(--logo-inverse-from)] [--logo-to:var(--logo-inverse-to)]",
         className,
       )}
     >

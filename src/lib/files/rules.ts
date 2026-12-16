@@ -47,6 +47,16 @@ export function fileProblem(name: string, size: number): string | null {
   return null;
 }
 
+/** Nome exibido: sem pastas, sem caracteres de controle, até 200 letras. */
+export function displayFileName(fullName: string) {
+  const name = (fullName.split(/[\\/]/).pop() ?? "")
+    .replace(/[\u0000-\u001f\u007f<>"|?*]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  return name || "arquivo";
+}
+
 /** Caminho {gráfica}/{aleatório}-{nome seguro}. */
 export function filePath(org: string, fileName: string) {
   return `${org}/${crypto.randomUUID()}-${safeFileName(fileName)}`;

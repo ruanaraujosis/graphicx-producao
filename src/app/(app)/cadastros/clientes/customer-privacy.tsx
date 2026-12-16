@@ -31,7 +31,7 @@ export function CustomerPrivacyActions({ customer }: { customer: { id: string; n
           </Button>
         }
         title={`Anonimizar ${customer.name}?`}
-        description="Use quando o cliente pedir a exclusão dos dados dele. Nome, CPF/CNPJ, contatos, endereço e observações são apagados do cadastro, dos pedidos, do financeiro e do histórico. Pedidos e valores continuam para os relatórios. Não dá para desfazer. Os arquivos de arte não são apagados."
+        description="Use quando o cliente pedir a exclusão dos dados dele. Nome, CPF/CNPJ, contatos, endereço e observações são apagados do cadastro, dos pedidos, das propostas, do financeiro e do histórico; os arquivos ligados só a ele são removidos. Pedidos e valores continuam para os relatórios. Não dá para desfazer. Os arquivos de arte dos pedidos não são apagados."
         confirmLabel="Anonimizar"
         action={() => anonymizeCustomer(customer.id)}
       />

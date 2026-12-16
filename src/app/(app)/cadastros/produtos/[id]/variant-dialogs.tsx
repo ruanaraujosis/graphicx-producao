@@ -407,7 +407,12 @@ export function CopyBomDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" disabled={from.bom.length === 0 || siblings.length === 0}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-h-11 md:min-h-8"
+          disabled={from.bom.length === 0 || siblings.length === 0}
+        >
           <Copy />
           Copiar ficha
         </Button>

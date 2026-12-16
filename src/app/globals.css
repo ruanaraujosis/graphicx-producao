@@ -49,6 +49,11 @@
   --color-brand-sky: var(--brand-sky);
   --color-brand-purple: var(--brand-purple);
   --color-brand-lime: var(--brand-lime);
+  --color-login-from: var(--login-from);
+  --color-login-via: var(--login-via);
+  --color-login-to: var(--login-to);
+  --color-login-accent: var(--login-accent);
+  --color-login-wave: var(--login-wave);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -107,6 +112,14 @@
   /* Gradiente da logo GX (no escuro termina num azul mais claro para não sumir no fundo) */
   --logo-from: #8b5cf6;
   --logo-to: #14287a;
+  /* Painel do login: fundo escuro fixo, igual nos dois temas (não mudam no .dark). */
+  --login-from: #14287a;
+  --login-via: #123a7f;
+  --login-to: #0e7c86;
+  --login-accent: #7cc4fa;
+  --login-wave: #42a5f5;
+  --logo-inverse-from: #a78bfa;
+  --logo-inverse-to: #5b7cf0;
   --brand-header-foreground: #14287a;
   --brand-header-muted: #52607a;
 

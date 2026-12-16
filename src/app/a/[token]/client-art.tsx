@@ -16,7 +16,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ART_BUCKET, MAX_ART_FILE_BYTES, formatBytes } from "@/lib/art/files";
+import { ART_BUCKET, CLIENT_ART_ACCEPT, clientArtProblem, formatBytes } from "@/lib/art/files";
+import { contentTypeFor } from "@/lib/files/content-types";
 import { createClient } from "@/lib/supabase/client";
 import { confirmClientUpload, prepareClientUpload, submitReview } from "./actions";
 
@@ -119,7 +120,7 @@ export function ProofReview({
             className="hidden aspect-[3/4] w-full rounded-2xl border md:block"
             aria-label="Prova em PDF"
           />
-          <Button variant="outline" asChild>
+          <Button variant="outline" className="min-h-11" asChild>
             <a href={proofUrl} target="_blank" rel="noreferrer">
               <ExternalLink />
               Abrir a prova (PDF)
@@ -135,7 +136,7 @@ export function ProofReview({
       {pins.length > 0 && (
         <div className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">{pins.length} ponto(s) marcado(s)</span>
-          <Button variant="ghost" size="sm" onClick={() => setPins([])}>
+          <Button variant="ghost" className="min-h-11" onClick={() => setPins([])}>
             <X />
             Limpar pontos
           </Button>
@@ -157,24 +158,30 @@ export function ProofReview({
           <div className="flex flex-col gap-2 sm:flex-row-reverse">
             <Button
               variant="destructive"
+              className="min-h-11"
               disabled={pending || comment.trim().length < 3}
               onClick={() => send("alteracao")}
             >
               {pending ? <Loader2 className="animate-spin" /> : <PenLine />}
               Enviar pedido de alteração
             </Button>
-            <Button variant="ghost" onClick={() => setMode("view")}>
+            <Button variant="ghost" className="min-h-11" onClick={() => setMode("view")}>
               Voltar
             </Button>
           </div>
         </div>
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button className="flex-1" size="lg" onClick={() => setConfirmOpen(true)}>
+          <Button className="min-h-11 flex-1" size="lg" onClick={() => setConfirmOpen(true)}>
             <CheckCircle2 />
             Aprovar arte
           </Button>
-          <Button className="flex-1" size="lg" variant="outline" onClick={() => setMode("change")}>
+          <Button
+            className="min-h-11 flex-1"
+            size="lg"
+            variant="outline"
+            onClick={() => setMode("change")}
+          >
             <PenLine />
             Pedir alteração
           </Button>
@@ -204,10 +211,14 @@ export function ProofReview({
             </p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmOpen(false)}>
+            <Button variant="outline" className="min-h-11" onClick={() => setConfirmOpen(false)}>
               Voltar
             </Button>
-            <Button disabled={pending || name.trim().length < 2} onClick={() => send("aprovada")}>
+            <Button
+              className="min-h-11"
+              disabled={pending || name.trim().length < 2}
+              onClick={() => send("aprovada")}
+            >
               {pending ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
               Confirmar aprovação
             </Button>
@@ -234,10 +245,10 @@ export function ClientUploader({ token }: { token: string }) {
   function pick(list: FileList | null) {
     if (!list) return;
     const chosen = [...list];
-    const big = chosen.filter((f) => f.size > MAX_ART_FILE_BYTES);
-    if (big.length) toast.error(`${big[0].name}: passa de 50 MB.`);
+    const refused = chosen.find((f) => clientArtProblem(f.name, f.size));
+    if (refused) toast.error(`${refused.name}: ${clientArtProblem(refused.name, refused.size)}`);
     setFiles((current) =>
-      [...current, ...chosen.filter((f) => f.size <= MAX_ART_FILE_BYTES)].slice(0, 10),
+      [...current, ...chosen.filter((f) => !clientArtProblem(f.name, f.size))].slice(0, 10),
     );
     if (input.current) input.current.value = "";
   }
@@ -249,21 +260,18 @@ export function ClientUploader({ token }: { token: string }) {
     try {
       for (const [i, file] of files.entries()) {
         setProgress(`Enviando ${i + 1} de ${files.length}…`);
-        const meta = {
-          fileName: file.name,
-          size: file.size,
-          mime: file.type || "application/octet-stream",
-        };
+        const type = contentTypeFor(file.name) ?? "application/octet-stream";
+        const meta = { fileName: file.name, size: file.size, mime: type };
         const prep = await prepareClientUpload(token, meta);
         if (!prep.ok) throw new Error(prep.error);
+        // O tipo gravado segue o formato do arquivo, não o informado pelo sistema.
+        const body = new Blob([file], { type });
         const { error } = await supabase.storage
           .from(ART_BUCKET)
-          .uploadToSignedUrl(prep.data.path, prep.data.uploadToken, file, {
-            contentType: file.type || undefined,
-          });
+          .uploadToSignedUrl(prep.data.path, prep.data.uploadToken, body, { contentType: type });
         if (error) throw new Error(`Falha ao enviar ${file.name}. Tente de novo.`);
         const done = await confirmClientUpload(token, {
-          ...meta,
+          fileName: file.name,
           path: prep.data.path,
           note: i === 0 ? note : undefined,
         });
@@ -289,12 +297,19 @@ export function ClientUploader({ token }: { token: string }) {
         ref={input}
         type="file"
         multiple
+        accept={CLIENT_ART_ACCEPT}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
         onChange={(e) => pick(e.target.files)}
       />
-      <Button variant="outline" size="lg" disabled={busy} onClick={() => input.current?.click()}>
+      <Button
+        variant="outline"
+        size="lg"
+        className="min-h-11"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
         <Upload />
         Escolher arquivos
       </Button>
@@ -311,6 +326,7 @@ export function ClientUploader({ token }: { token: string }) {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="min-h-11 min-w-11"
                   aria-label={`Tirar ${f.name}`}
                   disabled={busy}
                   onClick={() => setFiles((list) => list.filter((_, idx) => idx !== i))}
@@ -331,7 +347,7 @@ export function ClientUploader({ token }: { token: string }) {
               onChange={(e) => setNote(e.target.value)}
             />
           </div>
-          <Button size="lg" disabled={busy} onClick={send}>
+          <Button size="lg" className="min-h-11" disabled={busy} onClick={send}>
             {busy ? <Loader2 className="animate-spin" /> : <Upload />}
             {busy ? progress : `Enviar ${files.length} arquivo(s)`}
           </Button>

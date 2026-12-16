@@ -39,7 +39,20 @@ describe("parsePeriod", () => {
 
   it("ignora datas inválidas ou invertidas", () => {
     expect(parsePeriod({ de: "2026-12-01", ate: "2026-11-01" }, TODAY).preset).toBe("30d");
-    expect(parsePeriod({ de: "ontem", ate: TODAY }, TODAY).preset).toBe("30d");
+    expect(parsePeriod({ de: "ontem", ate: "amanhã" }, TODAY).preset).toBe("30d");
+    expect(parsePeriod({ de: "2026-02-31", ate: "" }, TODAY).preset).toBe("30d");
+  });
+
+  it("aceita só uma das datas (a outra em branco)", () => {
+    const de = parsePeriod({ de: "2026-11-20", ate: "" }, TODAY);
+    expect([de.from, de.to, de.preset]).toEqual(["2026-11-20", TODAY, null]);
+    const ate = parsePeriod({ de: "", ate: "2026-11-30" }, TODAY);
+    expect([ate.from, ate.to, ate.days]).toEqual(["2026-11-01", "2026-11-30", 30]);
+  });
+
+  it("não aceita nomes internos como atalho ou agrupamento", () => {
+    const p = parsePeriod({ periodo: "constructor", agrupar: "toString" }, TODAY);
+    expect([p.preset, p.group]).toEqual(["30d", "dia"]);
   });
 
   it("limita o período ao máximo do banco", () => {

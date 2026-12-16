@@ -11,6 +11,14 @@ import { PAYABLE_STATUS, RECEIVABLE_STATUS } from "../schema";
 
 const MAX_ROWS = 5000;
 
+/** Filtros aceitos em ?ver= (qualquer outro valor volta para "abertas"). */
+const VIEWS = ["abertas", "vencidas", "recebidas", "pagas", "canceladas", "todas"] as const;
+type View = (typeof VIEWS)[number];
+
+function parseView(value: string | null): View {
+  return (VIEWS as readonly string[]).includes(value ?? "") ? (value as View) : "abertas";
+}
+
 /** Erro do banco: melhor avisar que entregar um arquivo vazio ou cortado. */
 function failed(error: { message: string }) {
   console.error("[exportar] financeiro", error.message);
@@ -26,7 +34,7 @@ export async function GET(request: NextRequest) {
   const format = params.get("formato") === "xlsx" ? "xlsx" : "csv";
   const today = todayIso();
   const period = parseMonth(params.get("mes"), today);
-  const view = params.get("ver") ?? "abertas";
+  const view = parseView(params.get("ver"));
   const q = (params.get("q") ?? "").trim().slice(0, 80);
   const supabase = await createClient();
 

@@ -3411,7 +3411,7 @@ export type Database = {
       }
       anonymize_customer: {
         Args: { p_customer: string }
-        Returns: undefined
+        Returns: string[]
       }
       replace_bom: {
         Args: { p_variants: string[]; p_items: Json }
