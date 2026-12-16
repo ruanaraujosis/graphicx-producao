@@ -1,6 +1,6 @@
 /**
  * Ranking da equipe no Início: quem mais vendeu (pedidos confirmados de quem é o
- * vendedor), a comissão sobre essas vendas e quem mais produziu (pedidos que a
+ * vendedor, já sem as devoluções), a comissão sobre essas vendas e quem mais produziu (pedidos que a
  * pessoa levou à Expedição). As somas vêm do banco (`team_ranking`), que já
  * esconde os valores em R$ de quem não vê o financeiro.
  */
