@@ -6,6 +6,8 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ### Alterado
 
+- **Ranking e comissão da equipe:** devoluções de vendas (totais ou parciais) passam a sair do valor vendido e, com isso, da comissão do vendedor.
+
 - **Desconto em pedidos e orçamentos:** os limites de desconto (vendedor e, com a liberação do gerente, gerente) passam a valer também para pedidos e orçamentos, não só para vendas. No formulário, o desconto mostra o percentual e, acima do limite, o botão **Pedir liberação ao gerente**. Editar um pedido sem aumentar um desconto já liberado não pede nova liberação.
 - **Cancelar pedido** (ou reabrir um cancelado) passa a exigir a mesma permissão que cancela vendas (**Cancelar pedidos e vendas**). Cancelar um orçamento recusado continua com quem gerencia pedidos.
 - **Observação interna:** o pedido ganha um campo que só a equipe vê e que nunca sai na impressão, na etiqueta nem nos links do cliente. O motivo do cancelamento também deixa de sair na venda impressa.

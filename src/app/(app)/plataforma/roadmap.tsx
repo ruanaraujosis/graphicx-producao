@@ -45,7 +45,7 @@ const ROADMAP = [
 ];
 
 /** Última fase concluída (as adiadas não contam). */
-const CURRENT_PHASE = 7;
+const CURRENT_PHASE = 10;
 
 export function Roadmap() {
   return (
