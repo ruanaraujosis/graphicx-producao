@@ -22,6 +22,10 @@ insert into public.orders (id, organization_id, status, customer_name, subtotal,
    100, now() - interval '1 hour', '00000000-0000-0000-0000-0000000000d7', '00000000-0000-0000-0000-0000000000d7'),
   ('30000000-0000-0000-0000-0000000000d2', '10000000-0000-0000-0000-0000000000d7', 'novo', 'Cliente RD 2',
    100, now() - interval '1 hour', '00000000-0000-0000-0000-0000000000d7', '00000000-0000-0000-0000-0000000000d7');
+-- O subtotal vem dos itens.
+insert into public.order_items (organization_id, order_id, description, quantity, unit_price) values
+  ('10000000-0000-0000-0000-0000000000d7', '30000000-0000-0000-0000-0000000000d1', 'Banner', 1, 100),
+  ('10000000-0000-0000-0000-0000000000d7', '30000000-0000-0000-0000-0000000000d2', 'Banner', 1, 100);
 insert into public.order_returns (organization_id, order_id, kind, reason, refund_amount, refund_via, idempotency_key)
 values ('10000000-0000-0000-0000-0000000000d7', '30000000-0000-0000-0000-0000000000d1', 'devolucao',
         'Defeito', 30, 'nenhum', gen_random_uuid());
