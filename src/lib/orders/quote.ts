@@ -17,7 +17,7 @@ export const QUOTE_STATE_LABELS: Record<QuoteLinkState, string> = {
 };
 
 export function isQuoteLinkState(value: unknown): value is QuoteLinkState {
-  return typeof value === "string" && value in QUOTE_STATE_LABELS;
+  return typeof value === "string" && Object.hasOwn(QUOTE_STATE_LABELS, value);
 }
 
 /** Dias corridos de `fromIso` até `toIso` (AAAA-MM-DD). Negativo = já passou. */

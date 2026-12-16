@@ -37,6 +37,8 @@ export const EVENT_LABELS: Record<WebhookEvent, string> = {
 
 /** Requisições por minuto por chave. */
 export const API_RATE_LIMIT = 60;
+/** Limite por origem (várias chaves no mesmo servidor do cliente cabem aqui). */
+export const API_IP_RATE_LIMIT = 300;
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -116,6 +118,10 @@ export function webhookUrlProblem(raw: string): string | null {
   return "error" in r ? r.error : null;
 }
 
+/** Tetos do pedido criado pela API. */
+export const API_MAX_ITEM_QUANTITY = 100_000;
+export const API_MAX_ORDER_ITEMS = 100;
+
 /** Corpo do POST /api/v1/pedidos. */
 export const createOrderSchema = z.object({
   cliente_nome: z.string().trim().min(2, "Informe o nome do cliente.").max(160),
@@ -129,7 +135,10 @@ export const createOrderSchema = z.object({
     .array(
       z.object({
         sku: z.string().trim().min(2).max(40),
-        quantidade: z.number().positive().max(1_000_000),
+        quantidade: z
+          .number()
+          .positive()
+          .max(API_MAX_ITEM_QUANTITY, "Quantidade máxima por item: 100.000."),
         descricao: z.string().trim().max(300).optional(),
         largura_cm: z.number().positive().max(100_000).optional(),
         altura_cm: z.number().positive().max(100_000).optional(),
@@ -137,6 +146,6 @@ export const createOrderSchema = z.object({
       }),
     )
     .min(1, "Inclua pelo menos um item.")
-    .max(100, "Máximo de 100 itens por pedido."),
+    .max(API_MAX_ORDER_ITEMS, "Máximo de 100 itens por pedido."),
 });
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;

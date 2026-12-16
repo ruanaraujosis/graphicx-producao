@@ -22,6 +22,37 @@ export function isProofMime(mime: string): mime is ProofMime {
   return (PROOF_MIME_TYPES as readonly string[]).includes(mime);
 }
 
+/** Formatos que o cliente pode enviar pelo link público (arte, imagem, PDF ou ZIP). */
+export const CLIENT_ART_EXTENSIONS = [
+  "pdf",
+  "ai",
+  "eps",
+  "cdr",
+  "psd",
+  "png",
+  "jpg",
+  "jpeg",
+  "tif",
+  "tiff",
+  "webp",
+  "zip",
+] as const;
+
+/** Texto do atributo `accept` do campo de arquivo do link público. */
+export const CLIENT_ART_ACCEPT = CLIENT_ART_EXTENSIONS.map((e) => `.${e}`).join(",");
+
+/** Confere formato e tamanho de um envio do cliente; devolve a mensagem de erro ou null. */
+export function clientArtProblem(name: string, size: number): string | null {
+  const base = name.split(/[\\/]/).pop() ?? "";
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+  if (!(CLIENT_ART_EXTENSIONS as readonly string[]).includes(ext))
+    return "Formato não aceito. Use PDF, AI, EPS, CDR, PSD, PNG, JPG, TIFF, WEBP ou ZIP.";
+  if (!(size > 0)) return "Arquivo vazio.";
+  if (size > MAX_ART_FILE_BYTES) return "Arquivo grande demais (máximo 50 MB).";
+  return null;
+}
+
 /** Nome de arquivo seguro para o Storage: sem acentos, espaços ou barras. */
 export function safeFileName(fullName: string) {
   // Só o nome, sem pastas (o navegador às vezes manda o caminho).

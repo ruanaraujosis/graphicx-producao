@@ -5,6 +5,7 @@ import { BottomNav } from "@/components/shell/bottom-nav";
 import { SidebarNav, SidebarNavSkeleton } from "@/components/shell/sidebar-nav";
 import { ArtWatcher } from "@/components/shell/art-watcher";
 import { CastToTv } from "@/components/shell/cast-to-tv";
+import { TV_CAST_PERMISSIONS } from "@/lib/tv/screens";
 import { UserMenu } from "@/components/shell/user-menu";
 import { getShellContext } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
@@ -80,7 +81,7 @@ async function HeaderUser() {
       {membership && can(membership.permissions, ["pedidos.ver", "artes.ver", "pcp.ver"]) && (
         <ArtWatcher organizationId={membership.organizationId} />
       )}
-      {membership && (
+      {membership && can(membership.permissions, TV_CAST_PERMISSIONS) && (
         <CastToTv canConnect={can(membership.permissions, "configuracoes.gerenciar")} />
       )}
       <UserMenu

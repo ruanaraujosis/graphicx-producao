@@ -101,4 +101,20 @@ describe("criar pedido pela API", () => {
     ).toBe(false);
     expect(createOrderSchema.safeParse({ cliente_nome: "Maria", itens: [] }).success).toBe(false);
   });
+
+  it("limita a quantidade por item e o número de itens", () => {
+    const item = { sku: "A1", quantidade: 100_000 };
+    expect(createOrderSchema.safeParse({ cliente_nome: "Maria", itens: [item] }).success).toBe(
+      true,
+    );
+    expect(
+      createOrderSchema.safeParse({
+        cliente_nome: "Maria",
+        itens: [{ sku: "A1", quantidade: 100_001 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createOrderSchema.safeParse({ cliente_nome: "Maria", itens: Array(101).fill(item) }).success,
+    ).toBe(false);
+  });
 });

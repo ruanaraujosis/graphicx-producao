@@ -21,8 +21,12 @@ export type Group = keyof typeof GROUPS;
 export const MAX_DAYS = 732;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const validIso = (v: unknown): v is string =>
-  typeof v === "string" && ISO.test(v) && !Number.isNaN(new Date(`${v}T12:00:00Z`).getTime());
+/** Data AAAA-MM-DD que existe no calendário (31/02 não passa). */
+const validIso = (v: unknown): v is string => {
+  if (typeof v !== "string" || !ISO.test(v)) return false;
+  const d = new Date(`${v}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
 
 export type ReportPeriod = {
   from: string;
@@ -46,14 +50,18 @@ export function parsePeriod(params: Record<string, unknown>, today: string): Rep
   let to = today;
   let preset: PeriodPreset | null = null;
 
-  if (validIso(params.de) && validIso(params.ate) && params.de <= params.ate) {
-    from = params.de;
-    to = params.ate > today ? today : params.ate;
+  // Só uma das datas preenchida: a outra fica em branco sem quebrar o relatório
+  // ("de" sozinho vai até hoje; "até" sozinho volta 30 dias).
+  const de = validIso(params.de) ? params.de : null;
+  const ate = validIso(params.ate) ? params.ate : null;
+  if ((de || ate) && (!de || !ate || de <= ate)) {
+    to = ate && ate < today ? ate : today;
+    from = de ?? addDays(to, -29);
     if (from > to) from = to;
     if (daysBetween(from, to) + 1 > MAX_DAYS) from = addDays(to, -(MAX_DAYS - 1));
   } else {
     preset =
-      typeof params.periodo === "string" && params.periodo in PERIOD_PRESETS
+      typeof params.periodo === "string" && Object.hasOwn(PERIOD_PRESETS, params.periodo)
         ? (params.periodo as PeriodPreset)
         : "30d";
     const [y, m] = today.split("-").map(Number);
@@ -84,7 +92,7 @@ export function parsePeriod(params: Record<string, unknown>, today: string): Rep
   }
   const days = daysBetween(from, to) + 1;
   const group =
-    typeof params.agrupar === "string" && params.agrupar in GROUPS
+    typeof params.agrupar === "string" && Object.hasOwn(GROUPS, params.agrupar)
       ? (params.agrupar as Group)
       : defaultGroup(days);
   return { from, to, preset, group, days };

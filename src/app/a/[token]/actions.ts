@@ -3,7 +3,15 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { ART_BUCKET, MAX_ART_FILE_BYTES, artPath } from "@/lib/art/files";
+import {
+  ART_BUCKET,
+  CLIENT_ART_EXTENSIONS,
+  MAX_ART_FILE_BYTES,
+  artPath,
+  clientArtProblem,
+  isArtPathOf,
+} from "@/lib/art/files";
+import { checkStoredObject, discardStoredObject } from "@/lib/files/stored-object";
 import type { ActionResult } from "@/lib/crud";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientIp, isTokenFormat } from "./link";
@@ -46,6 +54,8 @@ export async function prepareClientUpload(
   const parsed = fileSchema.safeParse(input);
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Arquivo inválido." };
+  const problem = clientArtProblem(parsed.data.fileName, parsed.data.size);
+  if (problem) return { ok: false, error: problem };
 
   const { data: link } = await g.admin.rpc("resolve_art_link", { p_token: token }).maybeSingle();
   if (!link) return { ok: false, error: "Link inválido ou expirado." };
@@ -56,26 +66,55 @@ export async function prepareClientUpload(
   return { ok: true, message: "", data: { path: data.path, uploadToken: data.token } };
 }
 
+const confirmSchema = z.object({
+  path: z.string().min(1).max(400),
+  fileName: z.string().min(1).max(255),
+  note: z.string().max(5000).optional(),
+});
+
 /** Registra o arquivo depois que o navegador terminou o envio. */
 export async function confirmClientUpload(
   token: string,
-  input: { path: string; fileName: string; size: number; mime: string; note?: string },
+  input: { path: string; fileName: string; note?: string },
 ): Promise<ActionResult> {
   const g = await guard(token, "arte-envio", 40);
   if (!g.ok) return g;
-  const parsed = fileSchema.safeParse(input);
+  const parsed = confirmSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Arquivo inválido." };
+  const d = parsed.data;
 
-  const { data: exists } = await g.admin.storage.from(ART_BUCKET).exists(input.path);
-  if (!exists) return { ok: false, error: "O arquivo não chegou. Tente enviar de novo." };
+  // O caminho precisa ser da pasta do cliente deste pedido antes de qualquer consulta ao Storage.
+  const { data: link } = await g.admin.rpc("resolve_art_link", { p_token: token }).maybeSingle();
+  if (!link) return { ok: false, error: "Link inválido ou expirado." };
+  if (!isArtPathOf(d.path, link.organization_id, link.order_id, "cliente"))
+    return { ok: false, error: "Arquivo inválido." };
+
+  // Tamanho e tipo valem como estão no Storage, não como o navegador informou.
+  const bucket = g.admin.storage.from(ART_BUCKET);
+  const checked = await checkStoredObject(bucket, d.path, d.fileName, {
+    maxBytes: MAX_ART_FILE_BYTES,
+    allowedExtensions: CLIENT_ART_EXTENSIONS,
+  });
+  if (!checked.ok) {
+    // Só tira do Storage um envio recusado que ainda não foi registrado.
+    if (checked.rejected) {
+      const { data: registered } = await g.admin
+        .from("art_files")
+        .select("id")
+        .eq("path", d.path)
+        .maybeSingle();
+      if (!registered) await discardStoredObject(bucket, d.path);
+    }
+    return { ok: false, error: checked.error };
+  }
 
   const { error } = await g.admin.rpc("register_client_art_file", {
     p_token: token,
-    p_path: input.path,
-    p_file_name: parsed.data.fileName.slice(0, 200),
-    p_size: parsed.data.size,
-    p_mime: parsed.data.mime || "application/octet-stream",
-    p_note: input.note?.slice(0, 1000) || null,
+    p_path: d.path,
+    p_file_name: d.fileName.slice(0, 200),
+    p_size: checked.object.size,
+    p_mime: checked.object.contentType,
+    p_note: d.note?.slice(0, 1000) || null,
   });
   if (error) {
     return {

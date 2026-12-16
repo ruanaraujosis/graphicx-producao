@@ -367,7 +367,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
                         variant={v}
                         rules={rules}
                         trigger={
-                          <Button variant="outline" size="sm">
+                          <Button variant="outline" size="sm" className="min-h-11 md:min-h-8">
                             <Tags />
                             Preços
                           </Button>
@@ -377,7 +377,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
                         variant={v}
                         materials={materials}
                         trigger={
-                          <Button variant="outline" size="sm">
+                          <Button variant="outline" size="sm" className="min-h-11 md:min-h-8">
                             <ClipboardList />
                             Ficha técnica
                           </Button>
@@ -460,7 +460,7 @@ async function Produto({ params }: { params: PageProps<"/cadastros/produtos/[id]
 
       <Section
         title="Dados fiscais"
-        description="Usados na NF-e e enviados aos anúncios da Shopee."
+        description="Dados fiscais do produto, também enviados aos anúncios da Shopee."
       >
         <dl className="grid gap-4 text-sm sm:grid-cols-3">
           {[

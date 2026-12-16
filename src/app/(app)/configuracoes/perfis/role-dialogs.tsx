@@ -193,7 +193,12 @@ export function RoleDialog({
     >
       <DialogTrigger asChild>
         {role ? (
-          <Button variant="outline" size="sm" aria-label={`Editar perfil ${role.name}`}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-11 md:min-h-8"
+            aria-label={`Editar perfil ${role.name}`}
+          >
             <Pencil />
             Editar
           </Button>
@@ -285,7 +290,12 @@ export function DeleteRoleDialog({ role, members }: { role: RoleView; members: n
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Excluir perfil ${role.name}`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-h-11 md:min-h-8"
+          aria-label={`Excluir perfil ${role.name}`}
+        >
           <Trash2 />
           Excluir
         </Button>

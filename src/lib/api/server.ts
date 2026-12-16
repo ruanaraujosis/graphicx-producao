@@ -1,7 +1,15 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { API_RATE_LIMIT, type ApiScope, bearerToken, hashApiKey, looksLikeApiKey } from "./rules";
-import { rateLimitHit } from "@/lib/rate-limit";
+import {
+  API_IP_RATE_LIMIT,
+  API_RATE_LIMIT,
+  type ApiScope,
+  bearerToken,
+  hashApiKey,
+  looksLikeApiKey,
+} from "./rules";
+import { clientIp } from "@/lib/client-ip";
+import { type RateLimit, rateLimitHit } from "@/lib/rate-limit";
 
 export type ApiContext = {
   organizationId: string;
@@ -21,8 +29,9 @@ export function apiDbError(contexto: string, error: { code?: string; message?: s
 }
 
 /**
- * Confere a chave (hash), o escopo e o limite de 60/min. Devolve o contexto ou a
- * resposta de erro. Toda consulta seguinte filtra por organizationId.
+ * Confere o limite de 60/min (por chave e por origem, antes de consultar o banco),
+ * a chave (hash) e o escopo. Devolve o contexto ou a resposta de erro. Toda
+ * consulta seguinte filtra por organizationId.
  */
 export async function authenticateApi(
   request: Request,
@@ -36,11 +45,23 @@ export async function authenticateApi(
       "Envie a chave no cabeçalho Authorization: Bearer <chave>.",
     );
   }
+  const hash = hashApiKey(token);
+  const limited = rateLimitResponse(
+    await rateLimitHit(`api-ip:${clientIp(request.headers)}`, API_IP_RATE_LIMIT, 60),
+    API_IP_RATE_LIMIT,
+  );
+  if (limited) return limited;
+  const keyLimited = rateLimitResponse(
+    await rateLimitHit(`api:${hash.slice(0, 32)}`, API_RATE_LIMIT, 60),
+    API_RATE_LIMIT,
+  );
+  if (keyLimited) return keyLimited;
+
   const db = createAdminClient();
   const { data: key, error: keyError } = await db
     .from("api_keys")
     .select("id, organization_id, scopes, revoked_at, last_used_at")
-    .eq("key_hash", hashApiKey(token))
+    .eq("key_hash", hash)
     .maybeSingle();
   if (keyError) {
     console.error("[api/v1] consulta da chave: falha no banco", keyError.code ?? "");
@@ -54,17 +75,6 @@ export async function authenticateApi(
   if (!key.scopes.includes(scope)) {
     return apiError(403, "sem_escopo", `Esta chave não tem o escopo ${scope}.`);
   }
-  const rl = await rateLimitHit(`api:${key.id}`, API_RATE_LIMIT, 60);
-  if (rl === "erro") {
-    return apiError(503, "indisponivel", "Serviço indisponível. Tente de novo em instantes.", {
-      "Retry-After": "5",
-    });
-  }
-  if (rl !== "ok") {
-    return apiError(429, "limite", `Limite de ${API_RATE_LIMIT} requisições por minuto.`, {
-      "Retry-After": "60",
-    });
-  }
   // Último uso: no máximo uma escrita por minuto por chave.
   if (!key.last_used_at || Date.now() - Date.parse(key.last_used_at) > 60_000) {
     const { error: usedError } = await db
@@ -74,6 +84,19 @@ export async function authenticateApi(
     if (usedError) console.error("[api/v1] last_used_at não gravado", usedError.code ?? "");
   }
   return { organizationId: key.organization_id, keyId: key.id, db };
+}
+
+/** Resposta para o limite de requisições, ou null se está dentro dele. */
+function rateLimitResponse(rl: RateLimit, limit: number) {
+  if (rl === "ok") return null;
+  if (rl === "erro") {
+    return apiError(503, "indisponivel", "Serviço indisponível. Tente de novo em instantes.", {
+      "Retry-After": "5",
+    });
+  }
+  return apiError(429, "limite", `Limite de ${limit} requisições por minuto.`, {
+    "Retry-After": "60",
+  });
 }
 
 /** Paginação: ?pagina=1&por_pagina=50 (máx. 100). */

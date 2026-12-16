@@ -329,7 +329,10 @@ export async function deleteProductImage(imageId: string): Promise<ActionResult>
     .maybeSingle();
   if (!image) return { ok: false, error: "Foto não encontrada." };
 
-  await supabase.storage.from("produtos").remove([image.storage_path]);
+  const { error: storageError } = await supabase.storage
+    .from("produtos")
+    .remove([image.storage_path]);
+  if (storageError) return { ok: false, error: "Não foi possível remover a foto. Tente de novo." };
   const { error } = await supabase.from("product_images").delete().eq("id", image.id);
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível remover." }) };

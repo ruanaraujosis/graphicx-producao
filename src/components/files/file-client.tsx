@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { contentTypeFor } from "@/lib/files/content-types";
 import { FILES_BUCKET, FILE_ACCEPT, fileProblem, formatBytes } from "@/lib/files/rules";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -70,9 +71,11 @@ export function UploadFilesDialog({
           toast.error(`${file.name}: ${prep.error}`);
           continue;
         }
+        // O tipo gravado segue o formato do arquivo, não o informado pelo sistema.
+        const type = contentTypeFor(file.name) ?? "application/octet-stream";
         const { error } = await createClient()
           .storage.from(FILES_BUCKET)
-          .upload(prep.data.path, file, { contentType: file.type || undefined, upsert: false });
+          .upload(prep.data.path, new Blob([file], { type }), { contentType: type, upsert: false });
         if (error) {
           toast.error(`${file.name}: falha no envio. Tente de novo.`);
           continue;
@@ -81,7 +84,7 @@ export function UploadFilesDialog({
           path: prep.data.path,
           name: file.name,
           size: file.size,
-          mimeType: file.type || null,
+          mimeType: type,
           folderId: folderId || null,
           tags: tags.split(","),
           ...links,

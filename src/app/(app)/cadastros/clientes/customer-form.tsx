@@ -57,7 +57,7 @@ export const CUSTOMER_FIELDS: FieldConfig[] = [
     name: "document",
     label: "CPF ou CNPJ",
     inputMode: "numeric",
-    hint: "Opcional. Necessário para emitir NF-e.",
+    hint: "Opcional. Usado nos dados fiscais do cliente.",
   },
   { name: "email", label: "E-mail", type: "email", half: true },
   { name: "whatsapp", label: "WhatsApp", type: "tel", half: true, placeholder: "(11) 98765-4321" },
