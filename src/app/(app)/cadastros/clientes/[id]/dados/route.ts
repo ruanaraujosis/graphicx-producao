@@ -18,14 +18,29 @@ export async function GET(
   const { data: customer } = await supabase
     .from("customers")
     .select(
-      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, created_at, updated_at",
+      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, tags, created_at, updated_at",
     )
     .eq("id", id.data)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
   if (!customer) return new Response("Cliente não encontrado.", { status: 404 });
 
-  const { data: orders } = await supabase
+  const [contactsRes, consentsRes] = await Promise.all([
+    supabase
+      .from("customer_contacts")
+      .select("name, role, email, phone, whatsapp, is_primary, notes, created_at")
+      .eq("customer_id", id.data)
+      .eq("organization_id", membership.organizationId)
+      .order("created_at"),
+    supabase
+      .from("customer_consents")
+      .select("channel, granted, source, recorded_at")
+      .eq("customer_id", id.data)
+      .eq("organization_id", membership.organizationId)
+      .order("recorded_at"),
+  ]);
+
+  const { data: orders, error: ordersError } = await supabase
     .from("orders")
     .select(
       "id, number, channel, status, customer_name, customer_phone, total, created_at, delivered_at, order_items(description, quantity, unit_price), art_reviews(decision, comment, reviewer_name, ip, created_at)",
@@ -34,12 +49,21 @@ export async function GET(
     .eq("organization_id", membership.organizationId)
     .order("created_at");
 
+  // Exportação incompleta seria uma resposta errada ao titular: melhor falhar e tentar de novo.
+  const failed = [contactsRes.error, consentsRes.error, ordersError].find(Boolean);
+  if (failed) {
+    console.error("LGPD: falha ao montar a exportação", failed.message);
+    return new Response("Não foi possível gerar a exportação. Tente de novo.", { status: 500 });
+  }
+
   const file = {
     gerado_em: new Date().toISOString(),
     controlador: membership.name,
     aviso:
       "Dados pessoais do titular tratados pela gráfica no GraphicX (LGPD, art. 18). Arquivos de arte não estão incluídos.",
     cliente: customer,
+    contatos: contactsRes.data ?? [],
+    consentimentos: consentsRes.data ?? [],
     pedidos: (orders ?? []).map(({ order_items, art_reviews, ...order }) => ({
       ...order,
       itens: order_items,

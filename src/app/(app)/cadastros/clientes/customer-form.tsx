@@ -28,6 +28,8 @@ export type CustomerRow = {
   notes: string | null;
   active: boolean;
   anonymized_at?: string | null;
+  tags?: string[];
+  owner_id?: string | null;
 };
 
 const isPj = (v: Record<string, unknown>) => v.person_type === "pj";
@@ -78,6 +80,25 @@ export const CUSTOMER_FIELDS: FieldConfig[] = [
   { name: "notes", label: "Observações", type: "textarea" },
 ];
 
+/** Campos de relacionamento: só no cadastro completo (não no cadastro rápido do pedido). */
+function crmFields(owners: readonly { value: string; label: string }[]): FieldConfig[] {
+  return [
+    {
+      name: "tags",
+      label: "Etiquetas",
+      placeholder: "vip, agência, revenda",
+      hint: "Separe por vírgula. Até 10.",
+    },
+    {
+      name: "owner_id",
+      label: "Responsável pela carteira",
+      type: "select",
+      options: [{ value: "__none", label: "Sem responsável" }, ...owners],
+      hint: "Recebe os follow-ups sugeridos deste cliente.",
+    },
+  ];
+}
+
 const ACTIVE_FIELD: FieldConfig = {
   name: "active",
   label: "Cliente ativo",
@@ -104,10 +125,20 @@ export function customerFormValues(c?: Partial<CustomerRow>) {
     state: c?.state ?? "",
     notes: c?.notes ?? "",
     active: c?.active ?? true,
+    tags: (c?.tags ?? []).join(", "),
+    owner_id: c?.owner_id ?? "__none",
   };
 }
 
-export function CustomerFormDialog({ customer }: { customer?: CustomerRow }) {
+export function CustomerFormDialog({
+  customer,
+  owners,
+}: {
+  customer?: CustomerRow;
+  /** Equipe da gráfica; com ela, o formulário mostra etiquetas e responsável. */
+  owners?: readonly { value: string; label: string }[];
+}) {
+  const fields = [...CUSTOMER_FIELDS, ...(owners ? crmFields(owners) : [])];
   return (
     <EntityFormDialog
       wide
@@ -126,7 +157,7 @@ export function CustomerFormDialog({ customer }: { customer?: CustomerRow }) {
       }
       schema={customerSchema}
       defaultValues={customerFormValues(customer)}
-      fields={customer ? [...CUSTOMER_FIELDS, ACTIVE_FIELD] : CUSTOMER_FIELDS}
+      fields={customer ? [...fields, ACTIVE_FIELD] : fields}
       action={(values) => saveCustomer(customer?.id ?? null, values)}
       submitLabel={customer ? "Salvar" : "Cadastrar cliente"}
     />
