@@ -1061,6 +1061,8 @@ export type Database = {
           needs_art: boolean;
           due_date: string | null;
           payment_method_id: string | null;
+          payment_terms_days: number;
+          reorder_of_id: string | null;
           subtotal: number;
           discount: number;
           shipping: number;
@@ -1114,6 +1116,8 @@ export type Database = {
           needs_art?: boolean;
           due_date?: string | null;
           payment_method_id?: string | null;
+          payment_terms_days?: number;
+          reorder_of_id?: string | null;
           subtotal?: number;
           discount?: number;
           shipping?: number;
@@ -1167,6 +1171,8 @@ export type Database = {
           needs_art?: boolean;
           due_date?: string | null;
           payment_method_id?: string | null;
+          payment_terms_days?: number;
+          reorder_of_id?: string | null;
           subtotal?: number;
           discount?: number;
           shipping?: number;
@@ -2320,6 +2326,8 @@ export type Database = {
           tags: string[];
           owner_id: string | null;
           referred_by_customer_id: string | null;
+          default_payment_terms_days: number;
+          default_discount_pct: number;
           created_at: string;
           updated_at: string;
         };
@@ -2347,6 +2355,8 @@ export type Database = {
           tags?: string[];
           owner_id?: string | null;
           referred_by_customer_id?: string | null;
+          default_payment_terms_days?: number;
+          default_discount_pct?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -2374,6 +2384,8 @@ export type Database = {
           tags?: string[];
           owner_id?: string | null;
           referred_by_customer_id?: string | null;
+          default_payment_terms_days?: number;
+          default_discount_pct?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -3799,6 +3811,19 @@ export type Database = {
       customer_overdue: {
         Args: { p_customer: string };
         Returns: { overdue_count: number; overdue_total: number; oldest_due: string | null }[];
+      };
+      customer_summary: {
+        Args: { p_customer: string };
+        Returns: {
+          orders_count: number;
+          total_bought: number;
+          avg_ticket: number;
+          last_purchase_at: string | null;
+          open_quotes: number;
+          overdue_count: number | null;
+          overdue_total: number | null;
+          oldest_due: string | null;
+        }[];
       };
       create_sale: {
         Args: {

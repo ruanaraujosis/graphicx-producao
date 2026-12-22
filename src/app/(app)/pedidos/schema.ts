@@ -3,6 +3,7 @@ import { SALES_CHANNELS } from "@/lib/catalog/pricing";
 import {
   bool,
   decimal,
+  integer,
   optionalPhone,
   optionalText,
   optionalUuid,
@@ -33,6 +34,10 @@ export const orderSchema = z.object({
     z.iso.date({ error: "Data inválida." }).nullable(),
   ),
   payment_method_id: optionalUuid,
+  /** Prazo para o cliente pagar (dias): soma ao prazo de recebimento no vencimento. */
+  payment_terms_days: integer({ label: "Prazo para pagar", min: 0, max: 180 }),
+  /** Só na criação: pedido refeito a partir de outro. */
+  reorder_of_id: optionalUuid,
   discount: decimal({ label: "Desconto", min: 0, max: 10_000_000 }),
   shipping: decimal({ label: "Frete", min: 0, max: 10_000_000 }),
   notes: optionalText(2000),

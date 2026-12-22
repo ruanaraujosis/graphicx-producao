@@ -12,7 +12,7 @@ import {
   type FileLinks,
 } from "./file-client";
 
-/** Bloco "Arquivos" dentro do pedido ou do produto: os arquivos vinculados e o envio ali mesmo. */
+/** Bloco "Arquivos" dentro do cliente, do pedido ou do produto: os arquivos vinculados e o envio ali mesmo. */
 export async function FilesPanel({
   organizationId,
   permissions,
@@ -20,7 +20,7 @@ export async function FilesPanel({
 }: {
   organizationId: string;
   permissions: readonly Permission[];
-  links: { orderId: string } | { productId: string };
+  links: { customerId: string } | { orderId: string } | { productId: string };
 }) {
   if (!can(permissions, "arquivos.ver")) return null;
   const canManage = can(permissions, "arquivos.gerenciar");
@@ -32,9 +32,11 @@ export async function FilesPanel({
     .order("created_at", { ascending: false })
     .limit(50);
   query =
-    "orderId" in links
-      ? query.eq("order_id", links.orderId)
-      : query.eq("product_id", links.productId);
+    "customerId" in links
+      ? query.eq("customer_id", links.customerId)
+      : "orderId" in links
+        ? query.eq("order_id", links.orderId)
+        : query.eq("product_id", links.productId);
   const [{ data: files }, { data: folders }] = await Promise.all([
     query,
     canManage
@@ -47,7 +49,12 @@ export async function FilesPanel({
   ]);
   const list = files ?? [];
   const folderList = folders ?? [];
-  const filter = "orderId" in links ? `pedido=${links.orderId}` : `produto=${links.productId}`;
+  const filter =
+    "customerId" in links
+      ? `cliente=${links.customerId}`
+      : "orderId" in links
+        ? `pedido=${links.orderId}`
+        : `produto=${links.productId}`;
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border bg-card p-5 shadow-sm">
@@ -56,7 +63,12 @@ export async function FilesPanel({
           <h2 className="font-heading text-base font-semibold">Arquivos</h2>
           <p className="text-sm text-muted-foreground">
             Logos, modelos e outros arquivos ligados a{" "}
-            {"orderId" in links ? "este pedido" : "este produto"}.
+            {"customerId" in links
+              ? "este cliente"
+              : "orderId" in links
+                ? "este pedido"
+                : "este produto"}
+            .
           </p>
         </div>
         {canManage && (

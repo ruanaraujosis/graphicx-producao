@@ -46,7 +46,7 @@ async function Clientes({ searchParams }: { searchParams: Params }) {
   let query = supabase
     .from("customers")
     .select(
-      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, tags, owner_id",
+      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, tags, owner_id, default_payment_terms_days, default_discount_pct",
       { count: "exact" },
     )
     .eq("organization_id", membership.organizationId)

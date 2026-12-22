@@ -231,7 +231,10 @@ código, por expor dados fora do login da equipe.
 
 **A decidir antes de cada etapa:**
 
-- PR 2: o desconto padrão do cliente pode passar do limite que dispensa autorização?
+- ~~PR 2: o desconto padrão do cliente pode passar do limite que dispensa autorização?~~
+  Decidido em 2026-12-22: o desconto padrão só preenche a tela; acima do limite do vendedor a
+  venda continua pedindo a liberação do gerente. O prazo do pedido acima do prazo do cadastro
+  exige crm.gerenciar ou financeiro.gerenciar.
 - PR 6: recompra por categoria (proposta) ou por produto?
 - PR 8: lista de motivos de perda fixa (proposta) ou editável por gráfica?
 - PR 9: enviar o NPS automaticamente ou só pelo botão?

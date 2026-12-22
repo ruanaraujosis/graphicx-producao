@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consentSchema, contactSchema, referralSchema } from "./crm-schema";
-import { customerSchema } from "./schema";
+import { customerSchema, withoutCrmFields } from "./schema";
 
 const baseCustomer = { person_type: "pf", name: "Carla", origin: "balcao", active: true };
 
@@ -22,6 +22,42 @@ describe("cadastro do cliente: campos do CRM", () => {
     const r = customerSchema.parse(baseCustomer);
     expect("tags" in r).toBe(false);
     expect("owner_id" in r).toBe(false);
+  });
+
+  it("condições comerciais: prazo inteiro até 180 dias e desconto até 100%", () => {
+    const r = customerSchema.parse({
+      ...baseCustomer,
+      default_payment_terms_days: "30",
+      default_discount_pct: "7,5",
+    });
+    expect(r.default_payment_terms_days).toBe(30);
+    expect(r.default_discount_pct).toBe(7.5);
+    expect(
+      customerSchema.safeParse({ ...baseCustomer, default_payment_terms_days: "181" }).success,
+    ).toBe(false);
+    expect(
+      customerSchema.safeParse({ ...baseCustomer, default_payment_terms_days: "2,5" }).success,
+    ).toBe(false);
+    expect(customerSchema.safeParse({ ...baseCustomer, default_discount_pct: "101" }).success).toBe(
+      false,
+    );
+  });
+
+  it("sem as condições comerciais no formulário, não mexe nelas", () => {
+    const r = customerSchema.parse(baseCustomer);
+    expect("default_payment_terms_days" in r).toBe(false);
+    expect("default_discount_pct" in r).toBe(false);
+  });
+
+  it("quem não gerencia o CRM não envia etiquetas, responsável nem condições", () => {
+    const out = withoutCrmFields({
+      name: "Carla",
+      tags: ["vip"],
+      owner_id: null,
+      default_payment_terms_days: 30,
+      default_discount_pct: 5,
+    });
+    expect(out).toEqual({ name: "Carla" });
   });
 
   it("'Sem responsável' vira nulo; id inválido é recusado", () => {

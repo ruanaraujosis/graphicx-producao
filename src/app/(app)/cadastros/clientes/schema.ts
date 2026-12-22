@@ -3,6 +3,8 @@ import { SALES_CHANNELS } from "@/lib/catalog/pricing";
 import { parseTags } from "@/lib/files/rules";
 import {
   bool,
+  decimal,
+  integer,
   optionalCep,
   optionalDocument,
   optionalEmail,
@@ -39,6 +41,9 @@ export const customerSchema = z
       .transform((v) => parseTags(v))
       .optional(),
     owner_id: optionalUuid.optional(),
+    // Condições comerciais: preenchem o pedido e a venda (o desconto não dispensa a liberação).
+    default_payment_terms_days: integer({ label: "Prazo para pagar", min: 0, max: 180 }).optional(),
+    default_discount_pct: decimal({ label: "Desconto padrão", min: 0, max: 100 }).optional(),
   })
   .refine(
     (v) =>
@@ -46,12 +51,16 @@ export const customerSchema = z
     { path: ["document"], message: "Pessoa física usa CPF; pessoa jurídica usa CNPJ." },
   );
 
-/** Tira etiquetas e responsável (campos do CRM) de quem não pode mexer neles. */
-export function withoutCrmFields<T extends { tags?: unknown; owner_id?: unknown }>(
+type CrmKeys = "tags" | "owner_id" | "default_payment_terms_days" | "default_discount_pct";
+
+/** Tira etiquetas, responsável e condições comerciais (campos do CRM) de quem não pode mexer neles. */
+export function withoutCrmFields<T extends Partial<Record<CrmKeys, unknown>>>(
   values: T,
-): Omit<T, "tags" | "owner_id"> {
+): Omit<T, CrmKeys> {
   const out = { ...values };
   delete out.tags;
   delete out.owner_id;
+  delete out.default_payment_terms_days;
+  delete out.default_discount_pct;
   return out;
 }

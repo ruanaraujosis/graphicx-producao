@@ -51,6 +51,19 @@ export async function createSale(
   const phone = digits(v.customer_phone);
 
   const supabase = await createClient();
+  // Prazo para pagar: o do cadastro do cliente (vem do banco, não da tela).
+  let paymentTermsDays = 0;
+  if (v.customer_id) {
+    const { data: customer, error: customerError } = await supabase
+      .from("customers")
+      .select("default_payment_terms_days")
+      .eq("id", v.customer_id)
+      .eq("organization_id", membership.organizationId)
+      .maybeSingle();
+    if (customerError)
+      return { ok: false, error: "Não foi possível ler o cliente. Tente de novo." };
+    paymentTermsDays = customer?.default_payment_terms_days ?? 0;
+  }
   const { data: id, error } = await supabase.rpc("create_sale", {
     p_org: membership.organizationId,
     p_fields: {
@@ -60,6 +73,7 @@ export async function createSale(
       customer_phone: phone.length >= 10 ? phone : "",
       seller_id: v.seller_id ?? "",
       payment_method_id: v.payment_method_id ?? "",
+      payment_terms_days: paymentTermsDays,
       discount: v.discount,
       notes: v.notes,
     },
