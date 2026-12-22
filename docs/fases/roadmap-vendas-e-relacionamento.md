@@ -64,6 +64,9 @@ preço por item ou só o total.
 
 ## 2. CRM: ficha do cliente e follow-up
 
+> **Plano detalhado em `docs/fases/crm-plano.md`** (2026-12-21): 15 ideias em 4 ondas e 12 PRs,
+> mais o portal do cliente como fase própria. As decisões abaixo já foram tomadas lá.
+
 **Já existe:** cadastro de clientes com LGPD (exportar e anonimizar), "clientes com histórico" no
 relatório 10.2, aviso de contas em atraso na venda, marcador de 1ª compra, bloco Arquivos do
 cliente (10.1). Não existe uma página que junte tudo do cliente.

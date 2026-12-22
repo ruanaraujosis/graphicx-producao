@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
-import { customerSchema } from "@/app/(app)/cadastros/clientes/schema";
+import { customerSchema, withoutCrmFields } from "@/app/(app)/cadastros/clientes/schema";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
 import { digits } from "@/lib/documents";
 import { ilikeTerm } from "@/lib/list-params";
@@ -244,10 +244,11 @@ export async function createCustomerFromOrder(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = customerSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  // Etiquetas e responsável ficam no cadastro completo (Cadastros → Clientes).
   return saveOrgRecord({
     table: "customers",
     permission: "pedidos.gerenciar",
-    values: parsed.data,
+    values: withoutCrmFields(parsed.data),
     revalidate: "/cadastros/clientes",
     messages: {
       created: `Cliente ${parsed.data.name} cadastrado e selecionado no pedido.`,

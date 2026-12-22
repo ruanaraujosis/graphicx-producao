@@ -2317,6 +2317,9 @@ export type Database = {
           notes: string | null;
           active: boolean;
           anonymized_at: string | null;
+          tags: string[];
+          owner_id: string | null;
+          referred_by_customer_id: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -2341,6 +2344,9 @@ export type Database = {
           notes?: string | null;
           active?: boolean;
           anonymized_at?: string | null;
+          tags?: string[];
+          owner_id?: string | null;
+          referred_by_customer_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -2365,6 +2371,9 @@ export type Database = {
           notes?: string | null;
           active?: boolean;
           anonymized_at?: string | null;
+          tags?: string[];
+          owner_id?: string | null;
+          referred_by_customer_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -2374,6 +2383,113 @@ export type Database = {
             columns: ["organization_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      customer_contacts: {
+        Row: {
+          id: string;
+          organization_id: string;
+          customer_id: string;
+          name: string;
+          role: string | null;
+          email: string | null;
+          phone: string | null;
+          whatsapp: string | null;
+          is_primary: boolean;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          customer_id: string;
+          name: string;
+          role?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          whatsapp?: string | null;
+          is_primary?: boolean;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          customer_id?: string;
+          name?: string;
+          role?: string | null;
+          email?: string | null;
+          phone?: string | null;
+          whatsapp?: string | null;
+          is_primary?: boolean;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_contacts_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      customer_consents: {
+        Row: {
+          id: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id: string | null;
+          channel: Database["public"]["Enums"]["consent_channel"];
+          granted: boolean;
+          source: Database["public"]["Enums"]["consent_source"];
+          recorded_by: string | null;
+          recorded_at: string;
+          seq: number;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id?: string | null;
+          channel: Database["public"]["Enums"]["consent_channel"];
+          granted: boolean;
+          source: Database["public"]["Enums"]["consent_source"];
+          recorded_by?: string | null;
+          recorded_at?: string;
+          seq?: never;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          customer_id?: string;
+          contact_id?: string | null;
+          channel?: Database["public"]["Enums"]["consent_channel"];
+          granted?: boolean;
+          source?: Database["public"]["Enums"]["consent_source"];
+          recorded_by?: string | null;
+          recorded_at?: string;
+          seq?: never;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_consents_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_consents_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "customer_contacts";
             referencedColumns: ["id"];
           },
         ];
@@ -3370,6 +3486,18 @@ export type Database = {
       };
     };
     Views: {
+      customer_consent_status: {
+        Row: {
+          organization_id: string | null;
+          customer_id: string | null;
+          channel: Database["public"]["Enums"]["consent_channel"] | null;
+          granted: boolean | null;
+          source: Database["public"]["Enums"]["consent_source"] | null;
+          recorded_by: string | null;
+          recorded_at: string | null;
+        };
+        Relationships: [];
+      };
       material_stock: {
         Row: {
           material_id: string;
@@ -3747,6 +3875,8 @@ export type Database = {
       };
     };
     Enums: {
+      consent_channel: "whatsapp" | "email" | "sms";
+      consent_source: "balcao" | "formulario" | "whatsapp" | "importacao" | "outro";
       marketplace: "shopee";
       order_status:
         | "orcamento"

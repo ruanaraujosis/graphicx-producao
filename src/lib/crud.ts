@@ -41,7 +41,7 @@ export function dbErrorMessage(
  */
 export async function saveOrgRecord(opts: {
   table: OrgTable;
-  permission: Permission;
+  permission: Permission | readonly Permission[];
   id?: string;
   values: Record<string, unknown>;
   revalidate: string | string[];

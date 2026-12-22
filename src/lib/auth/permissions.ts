@@ -57,6 +57,12 @@ export const PERMISSION_MODULES = [
     actions: ["ver", "gerenciar"],
   },
   {
+    key: "crm",
+    label: "Relacionamento (CRM)",
+    description: "Contatos, consentimentos, etiquetas e responsável pela carteira de clientes.",
+    actions: ["ver", "gerenciar"],
+  },
+  {
     key: "lgpd",
     label: "Dados pessoais (LGPD)",
     description:

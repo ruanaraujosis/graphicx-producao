@@ -3,28 +3,43 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireOrg } from "@/lib/auth/dal";
+import { can, type Permission } from "@/lib/auth/permissions";
 import { dbErrorMessage, saveOrgRecord, type ActionResult } from "@/lib/crud";
 import { FILES_BUCKET, isFilePathOf } from "@/lib/files/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { customerSchema } from "./schema";
+import { customerSchema, withoutCrmFields } from "./schema";
+
+const MANAGE_CUSTOMERS: readonly Permission[] = [
+  "cadastros.gerenciar",
+  "pedidos.gerenciar",
+  "crm.gerenciar",
+];
 
 export async function saveCustomer(
   id: string | null,
   raw: Record<string, unknown>,
 ): Promise<ActionResult<{ id: string }>> {
+  const { membership } = await requireOrg(MANAGE_CUSTOMERS);
   const parsed = customerSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  // Etiquetas e responsável: só CRM ou cadastro (o banco confere de novo).
+
+  const values = can(membership.permissions, ["crm.gerenciar", "cadastros.gerenciar"])
+    ? parsed.data
+    : withoutCrmFields(parsed.data);
   const validId = id ? z.uuid().safeParse(id) : null;
   if (validId && !validId.success) return { ok: false, error: "Cliente inválido." };
 
   if (validId) {
     const supabase = await createClient();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("customers")
       .select("anonymized_at")
       .eq("id", validId.data)
+      .eq("organization_id", membership.organizationId)
       .maybeSingle();
+    if (error) return { ok: false, error: "Não foi possível salvar o cliente." };
     if (data?.anonymized_at) {
       return { ok: false, error: "Cliente anonimizado não pode ser editado. Cadastre de novo." };
     }
@@ -32,9 +47,9 @@ export async function saveCustomer(
 
   return saveOrgRecord({
     table: "customers",
-    permission: "cadastros.gerenciar",
+    permission: MANAGE_CUSTOMERS,
     id: validId?.data,
-    values: parsed.data,
+    values,
     revalidate: "/cadastros/clientes",
     messages: {
       created: `Cliente ${parsed.data.name} cadastrado.`,
