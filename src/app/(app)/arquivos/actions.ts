@@ -21,8 +21,13 @@ import { createClient } from "@/lib/supabase/server";
 const uuid = z.uuid();
 const optionalUuid = uuid.nullable().optional();
 
-function revalidateFiles(links?: { orderId?: string | null; productId?: string | null }) {
+function revalidateFiles(links?: {
+  customerId?: string | null;
+  orderId?: string | null;
+  productId?: string | null;
+}) {
   revalidatePath("/arquivos");
+  if (links?.customerId) revalidatePath(`/cadastros/clientes/${links.customerId}`);
   if (links?.orderId) revalidatePath(`/pedidos/${links.orderId}`);
   if (links?.productId) revalidatePath(`/cadastros/produtos/${links.productId}`);
 }
@@ -131,12 +136,16 @@ export async function updateFile(input: z.input<typeof updateSchema>): Promise<A
     .update({ name, folder_id: d.folderId ?? null, tags: parseTags(d.tags) })
     .eq("id", d.id)
     .eq("organization_id", membership.organizationId)
-    .select("order_id, product_id")
+    .select("customer_id, order_id, product_id")
     .maybeSingle();
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível salvar." }) };
   if (!data) return { ok: false, error: "Arquivo não encontrado." };
-  revalidateFiles({ orderId: data.order_id, productId: data.product_id });
+  revalidateFiles({
+    customerId: data.customer_id,
+    orderId: data.order_id,
+    productId: data.product_id,
+  });
   return { ok: true, message: "Arquivo atualizado." };
 }
 
@@ -147,7 +156,7 @@ export async function deleteFile(id: string): Promise<ActionResult> {
   const supabase = await createClient();
   const { data: file } = await supabase
     .from("file_assets")
-    .select("storage_path, order_id, product_id")
+    .select("storage_path, customer_id, order_id, product_id")
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
     .maybeSingle();
@@ -160,7 +169,11 @@ export async function deleteFile(id: string): Promise<ActionResult> {
   const { error } = await supabase.from("file_assets").delete().eq("id", id);
   if (error)
     return { ok: false, error: dbErrorMessage(error, { fallback: "Não foi possível apagar." }) };
-  revalidateFiles({ orderId: file.order_id, productId: file.product_id });
+  revalidateFiles({
+    customerId: file.customer_id,
+    orderId: file.order_id,
+    productId: file.product_id,
+  });
   return { ok: true, message: "Arquivo apagado." };
 }
 

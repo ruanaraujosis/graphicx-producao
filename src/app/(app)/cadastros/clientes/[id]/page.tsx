@@ -1,3 +1,4 @@
+import { AlertTriangle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -5,10 +6,15 @@ import { BackLink, ListSkeleton } from "@/components/kit/back-link";
 import { ChannelBadge } from "@/components/kit/channel-badge";
 import { Pill } from "@/components/kit/data-list";
 import { PageHeader } from "@/components/kit/page-header";
+import { FilesPanel } from "@/components/files/files-panel";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { formatDocument, formatPhone } from "@/lib/documents";
-import { formatDateTime } from "@/lib/format";
+import { formatCurrency, formatDateTime, formatPercent } from "@/lib/format";
+import { daysBetween, todayIso } from "@/lib/orders/deadline";
+import { STATUS_LABELS, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
 import { CustomerFormDialog, type CustomerRow } from "../customer-form";
 import {
@@ -41,6 +47,21 @@ export default function ClientePage({ params }: PageProps<"/cadastros/clientes/[
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Pedidos que podem ser refeitos: já entregues ao cliente. */
+const REORDERABLE: readonly OrderStatus[] = ["entregue", "vendido"];
+
+/** "2026-12-20" → "20/12/2026", sem passar por fuso horário. */
+const isoDate = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
+
+type OrderRow = {
+  id: string;
+  number: number;
+  status: OrderStatus;
+  total: number;
+  created_at: string;
+  reorder_of_id: string | null;
+};
+
 async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]">["params"] }) {
   const { membership } = await requireOrg(["cadastros.ver", "pedidos.ver", "crm.ver"]);
   const { id } = await params;
@@ -56,7 +77,7 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
   const { data: customer, error } = await supabase
     .from("customers")
     .select(
-      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, tags, owner_id, referred_by_customer_id",
+      "id, person_type, name, legal_name, document, email, phone, whatsapp, origin, cep, street, number, complement, district, city, state, notes, active, anonymized_at, tags, owner_id, referred_by_customer_id, default_payment_terms_days, default_discount_pct",
     )
     .eq("id", id)
     .eq("organization_id", org)
@@ -102,6 +123,63 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
   for (const res of [contactsRes, statusRes, historyRes, referrerRes, referredRes]) {
     if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
   }
+
+  const perms = membership.permissions;
+  const canSummary = can(perms, ["pedidos.ver", "crm.ver"]);
+  const canOrders = can(perms, "pedidos.ver");
+  // As contas são achadas pelos pedidos do cliente: sem ler pedidos, a lista viria vazia.
+  const canFinance = can(perms, "financeiro.ver") && canOrders;
+  const canReorder = can(perms, "pedidos.gerenciar") && !customer.anonymized_at;
+  const [summaryRes, ordersRes, receivablesRes] = await Promise.all([
+    canSummary
+      ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    canOrders
+      ? supabase
+          .from("orders")
+          .select("id, number, status, total, created_at, reorder_of_id")
+          .eq("organization_id", org)
+          .eq("customer_id", id)
+          .order("created_at", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
+    canFinance
+      ? supabase
+          .from("receivables")
+          .select("id, description, gross, due_date, orders!inner(customer_id)")
+          .eq("organization_id", org)
+          .eq("orders.customer_id", id)
+          .eq("status", "aberto")
+          .order("due_date")
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  for (const res of [summaryRes, ordersRes, receivablesRes]) {
+    if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
+  }
+  const summary = summaryRes.data;
+  const orders = (ordersRes.data ?? []) as OrderRow[];
+  const receivables = receivablesRes.data ?? [];
+  const today = todayIso();
+
+  // Pedidos com arte aprovada: referência ao refazer.
+  const approvedArt = new Set<string>();
+  if (orders.length > 0) {
+    const { data: arts, error: artError } = await supabase
+      .from("art_versions")
+      .select("order_id")
+      .eq("organization_id", org)
+      .eq("status", "aprovada")
+      .in(
+        "order_id",
+        orders.map((o) => o.id),
+      );
+    if (artError) throw new Error(`Falha ao carregar as artes: ${artError.message}`);
+    for (const a of arts ?? []) approvedArt.add(a.order_id);
+  }
+  const lastPurchaseDays = summary?.last_purchase_at
+    ? daysBetween(todayIsoOf(summary.last_purchase_at), today)
+    : null;
 
   const contacts = (contactsRes.data ?? []) as ContactRow[];
   const people = new Map(team.map((t) => [t.value, t.label]));
@@ -153,6 +231,42 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
         ))}
       </div>
 
+      {summary && (summary.overdue_count ?? 0) > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-destructive"
+        >
+          <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden />
+          <p className="text-sm">
+            <strong>Cliente com conta vencida.</strong>{" "}
+            {summary.overdue_count === 1
+              ? "1 conta vencida"
+              : `${summary.overdue_count} contas vencidas`}{" "}
+            somando {formatCurrency(Number(summary.overdue_total ?? 0))}
+            {summary.oldest_due ? `, a mais antiga desde ${isoDate(summary.oldest_due)}` : ""}.
+          </p>
+        </div>
+      )}
+
+      {summary && (
+        <dl className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Stat label="Total comprado" value={formatCurrency(Number(summary.total_bought))} />
+          <Stat label="Ticket médio" value={formatCurrency(Number(summary.avg_ticket))} />
+          <Stat label="Pedidos" value={String(summary.orders_count)} />
+          <Stat
+            label="Última compra"
+            value={
+              summary.last_purchase_at
+                ? lastPurchaseDays === 0
+                  ? "Hoje"
+                  : `Há ${lastPurchaseDays} dia${lastPurchaseDays === 1 ? "" : "s"}`
+                : "Nunca"
+            }
+          />
+          <Stat label="Orçamentos em aberto" value={String(summary.open_quotes)} />
+        </dl>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Relacionamento">
           <dl className="grid gap-3 text-sm">
@@ -181,6 +295,16 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
               )}
             </Item>
             <Item label="Clientes que indicou">{String(referredRes.count ?? 0)}</Item>
+            <Item label="Prazo para pagar">
+              {customer.default_payment_terms_days > 0
+                ? `${customer.default_payment_terms_days} dias`
+                : "À vista"}
+            </Item>
+            <Item label="Desconto padrão">
+              {Number(customer.default_discount_pct) > 0
+                ? formatPercent(Number(customer.default_discount_pct))
+                : "Sem desconto"}
+            </Item>
           </dl>
         </Section>
 
@@ -245,42 +369,157 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
         </Section>
       </div>
 
-      <Section
-        title="Contatos"
-        description="Pessoas que falam pelo cliente: compras, financeiro, marketing."
-        actions={editable ? <ContactDialog customerId={id} /> : undefined}
-      >
-        {contacts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nenhum contato além do cadastro.</p>
-        ) : (
-          <ul className="divide-y rounded-xl border">
-            {contacts.map((c) => (
-              <li key={c.id} className="flex items-start justify-between gap-3 p-3">
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">
-                    {c.name}
-                    {c.is_primary && <Pill tone="success">Principal</Pill>}
-                    {c.role && <Pill>{c.role}</Pill>}
-                  </p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {[formatPhone(c.whatsapp), formatPhone(c.phone), c.email]
-                      .filter(Boolean)
-                      .join(" · ") || "Sem telefone nem e-mail"}
-                  </p>
-                  {c.notes && <p className="mt-1 text-xs text-muted-foreground">{c.notes}</p>}
-                </div>
-                {editable && (
-                  <div className="flex shrink-0 gap-1">
-                    <ContactDialog customerId={id} contact={c} />
-                    <DeleteContactButton customerId={id} contact={c} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+      <Tabs defaultValue={canOrders ? "pedidos" : "contatos"} className="gap-4">
+        <TabsList className="h-auto w-full flex-wrap justify-start md:w-fit">
+          {canOrders && <TabsTrigger value="pedidos">Pedidos e orçamentos</TabsTrigger>}
+          {canFinance && <TabsTrigger value="contas">Contas em aberto</TabsTrigger>}
+          {can(perms, "arquivos.ver") && <TabsTrigger value="arquivos">Arquivos</TabsTrigger>}
+          <TabsTrigger value="contatos">Contatos</TabsTrigger>
+        </TabsList>
+
+        {canOrders && (
+          <TabsContent value="pedidos">
+            <Section title="Pedidos e orçamentos" description="Os 20 mais recentes.">
+              {orders.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhum pedido ainda.</p>
+              ) : (
+                <ul className="divide-y rounded-xl border">
+                  {orders.map((o) => (
+                    <li key={o.id} className="flex items-center justify-between gap-3 p-3">
+                      <div className="min-w-0">
+                        <Link
+                          href={`/pedidos/${o.id}`}
+                          className="font-medium underline-offset-4 hover:underline"
+                        >
+                          {o.status === "orcamento" ? "Orçamento" : "Pedido"} #{o.number}
+                        </Link>
+                        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                          <span>{formatDateTime(o.created_at)}</span>
+                          <span>{formatCurrency(Number(o.total))}</span>
+                          {approvedArt.has(o.id) && <span>Arte aprovada</span>}
+                          {o.reorder_of_id && <span>Refeito</span>}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Pill tone={o.status === "cancelado" ? "danger" : "muted"}>
+                          {STATUS_LABELS[o.status]}
+                        </Pill>
+                        {canReorder && REORDERABLE.includes(o.status) && (
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="min-h-11 md:min-h-8"
+                          >
+                            <Link
+                              href={`/pedidos/novo?refazer=${o.id}`}
+                              aria-label={`Refazer o pedido #${o.number}`}
+                            >
+                              <RotateCcw aria-hidden />
+                              Refazer
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          </TabsContent>
         )}
-      </Section>
+
+        {canFinance && (
+          <TabsContent value="contas">
+            <Section title="Contas em aberto">
+              {receivables.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nenhuma conta em aberto.</p>
+              ) : (
+                <ul className="divide-y rounded-xl border">
+                  {receivables.map((r) => {
+                    const late = r.due_date < today;
+                    return (
+                      <li key={r.id} className="flex items-center justify-between gap-3 p-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{r.description}</p>
+                          <p className="text-sm text-muted-foreground">
+                            Vence em {isoDate(r.due_date)}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {late && <Pill tone="danger">Vencida</Pill>}
+                          <span className="font-medium tabular-nums">
+                            {formatCurrency(Number(r.gross))}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Section>
+          </TabsContent>
+        )}
+
+        {can(perms, "arquivos.ver") && (
+          <TabsContent value="arquivos">
+            <FilesPanel organizationId={org} permissions={perms} links={{ customerId: id }} />
+          </TabsContent>
+        )}
+
+        <TabsContent value="contatos">
+          <Section
+            title="Contatos"
+            description="Pessoas que falam pelo cliente: compras, financeiro, marketing."
+            actions={editable ? <ContactDialog customerId={id} /> : undefined}
+          >
+            {contacts.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum contato além do cadastro.</p>
+            ) : (
+              <ul className="divide-y rounded-xl border">
+                {contacts.map((c) => (
+                  <li key={c.id} className="flex items-start justify-between gap-3 p-3">
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 font-medium">
+                        {c.name}
+                        {c.is_primary && <Pill tone="success">Principal</Pill>}
+                        {c.role && <Pill>{c.role}</Pill>}
+                      </p>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {[formatPhone(c.whatsapp), formatPhone(c.phone), c.email]
+                          .filter(Boolean)
+                          .join(" · ") || "Sem telefone nem e-mail"}
+                      </p>
+                      {c.notes && <p className="mt-1 text-xs text-muted-foreground">{c.notes}</p>}
+                    </div>
+                    {editable && (
+                      <div className="flex shrink-0 gap-1">
+                        <ContactDialog customerId={id} contact={c} />
+                        <DeleteContactButton customerId={id} contact={c} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </TabsContent>
+      </Tabs>
     </>
+  );
+}
+
+/** Data de um instante em São Paulo ("2026-12-20"). */
+function todayIsoOf(value: string) {
+  return todayIso(new Date(value));
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border bg-card p-3 shadow-sm">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
+    </div>
   );
 }
 

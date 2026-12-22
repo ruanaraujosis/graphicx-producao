@@ -6,6 +6,7 @@ import {
   Pencil,
   Phone,
   Printer,
+  RotateCcw,
   Tag,
 } from "lucide-react";
 import { FilesPanel } from "@/components/files/files-panel";
@@ -93,7 +94,7 @@ async function Pedido({ params }: { params: Params }) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, internal_notes, tracking_code, cancel_reason, quote_valid_until, quote_terms, quote_sent_at, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
+      "id, number, status, channel, kind, customer_id, customer_name, customer_phone, needs_art, due_date, subtotal, discount, shipping, total, notes, internal_notes, tracking_code, cancel_reason, quote_valid_until, quote_terms, quote_sent_at, created_at, confirmed_at, finished_at, sla_due_at, sla_paused_seconds, sla_paused_since, assignee_id, external_id, shop_id, external_status, ship_by_at, package_number, channel_fee, shipment_arranged_at, chat_sent_at, reorder_of_id, payment_terms_days, marketplace_shops(name), payment_methods(name), order_items(id, description, quantity, unit_price, width_cm, height_cm, finishing, stock_state, position, variant_id, product_variants(sku))",
     )
     .eq("id", id)
     .eq("organization_id", membership.organizationId)
@@ -282,6 +283,20 @@ async function Pedido({ params }: { params: Params }) {
       returned.set(r.order_item_id, (returned.get(r.order_item_id) ?? 0) + r.quantity);
   }
 
+  // Pedido refeito: número do pedido de origem (a arte aprovada fica lá).
+  let reorderFrom: { id: string; number: number } | null = null;
+  if (order.reorder_of_id) {
+    const { data: from, error: fromError } = await supabase
+      .from("orders")
+      .select("id, number")
+      .eq("id", order.reorder_of_id)
+      .eq("organization_id", membership.organizationId)
+      .maybeSingle();
+    if (fromError) throw new Error(`Falha ao ler o pedido de origem: ${fromError.message}`);
+    reorderFrom = from;
+  }
+  const canReorder = canManageOrder && (status === "entregue" || status === "vendido");
+
   return (
     <>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -303,6 +318,18 @@ async function Pedido({ params }: { params: Params }) {
           </div>
           {order.cancel_reason && (
             <p className="text-sm text-destructive">Cancelado: {order.cancel_reason}</p>
+          )}
+          {reorderFrom && (
+            <p className="text-sm text-muted-foreground">
+              Refeito do{" "}
+              <Link
+                href={`/pedidos/${reorderFrom.id}`}
+                className="font-medium text-foreground underline underline-offset-4"
+              >
+                pedido {orderNumber(reorderFrom.number)}
+              </Link>
+              : use a arte aprovada de lá como referência.
+            </p>
           )}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -343,6 +370,14 @@ async function Pedido({ params }: { params: Params }) {
                 <Printer />
                 Imprimir venda
               </a>
+            </Button>
+          )}
+          {canReorder && (
+            <Button variant="outline" asChild>
+              <Link href={`/pedidos/novo?refazer=${order.id}`}>
+                <RotateCcw />
+                Refazer
+              </Link>
             </Button>
           )}
           {editable && (
@@ -777,6 +812,12 @@ async function Pedido({ params }: { params: Params }) {
               )}
               <Row label="Total" value={formatCurrency(order.total)} strong />
               <Row label="Pagamento" value={order.payment_methods?.name ?? "Não informado"} />
+              <Row
+                label="Prazo para pagar"
+                value={
+                  order.payment_terms_days > 0 ? `${order.payment_terms_days} dias` : "À vista"
+                }
+              />
               <Row label="Criado em" value={formatDateTime(order.created_at)} />
               {order.tracking_code && <Row label="Rastreio" value={order.tracking_code} />}
               {order.channel_fee != null && (

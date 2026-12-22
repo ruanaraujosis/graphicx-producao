@@ -30,6 +30,8 @@ export type CustomerRow = {
   anonymized_at?: string | null;
   tags?: string[];
   owner_id?: string | null;
+  default_payment_terms_days?: number;
+  default_discount_pct?: number;
 };
 
 const isPj = (v: Record<string, unknown>) => v.person_type === "pj";
@@ -96,6 +98,21 @@ function crmFields(owners: readonly { value: string; label: string }[]): FieldCo
       options: [{ value: "__none", label: "Sem responsável" }, ...owners],
       hint: "Recebe os follow-ups sugeridos deste cliente.",
     },
+    {
+      name: "default_payment_terms_days",
+      label: "Prazo para pagar (dias)",
+      type: "number",
+      half: true,
+      inputMode: "numeric",
+      hint: "Vem preenchido no pedido. 0 = à vista.",
+    },
+    {
+      name: "default_discount_pct",
+      label: "Desconto padrão (%)",
+      half: true,
+      inputMode: "decimal",
+      hint: "Vem preenchido no pedido. Acima do seu limite, ainda pede liberação.",
+    },
   ];
 }
 
@@ -127,6 +144,10 @@ export function customerFormValues(c?: Partial<CustomerRow>) {
     active: c?.active ?? true,
     tags: (c?.tags ?? []).join(", "),
     owner_id: c?.owner_id ?? "__none",
+    default_payment_terms_days: String(c?.default_payment_terms_days ?? 0),
+    default_discount_pct: (c?.default_discount_pct ?? 0).toLocaleString("pt-BR", {
+      maximumFractionDigits: 2,
+    }),
   };
 }
 

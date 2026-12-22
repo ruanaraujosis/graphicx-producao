@@ -1,6 +1,15 @@
 "use client";
 
-import { CalendarClock, KeyRound, Loader2, PackagePlus, Plus, Trash2 } from "lucide-react";
+import {
+  CalendarClock,
+  KeyRound,
+  Loader2,
+  PackagePlus,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -21,11 +30,11 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SALES_CHANNELS, roundCents, type SalesChannel } from "@/lib/catalog/pricing";
 import { formatPhone } from "@/lib/documents";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatPercent } from "@/lib/format";
 import { parseDecimal } from "@/lib/form-schemas";
 import { addBusinessDays, formatDueDate, todayIso } from "@/lib/orders/deadline";
 import { ManagerDialog, type DiscountAuthorization } from "../vendas/manager-dialog";
-import { saveOrder, searchCustomers } from "./actions";
+import { saveOrder, searchCustomers, type CustomerHit } from "./actions";
 import { NewCustomerButton } from "./new-customer";
 import type { PaymentOption, VariantOption } from "./data";
 import { orderSchema } from "./schema";
@@ -55,6 +64,7 @@ export type OrderFormInitial = {
   needs_art: boolean;
   due_date: string | null;
   payment_method_id: string | null;
+  payment_terms_days: number;
   discount: number;
   shipping: number;
   notes: string | null;
@@ -74,6 +84,31 @@ export type OrderFormInitial = {
   }[];
 };
 
+/** Pedido refeito: os dados do pedido de origem para um orçamento novo, com o preço atual. */
+export type OrderFormReorder = {
+  fromId: string;
+  fromNumber: number;
+  hasApprovedArt: boolean;
+  channel: SalesChannel;
+  customer_id: string | null;
+  customer_name: string;
+  customer_phone: string | null;
+  needs_art: boolean;
+  payment_method_id: string | null;
+  payment_terms_days: number;
+  /** Desconto padrão do cliente, em %. */
+  discount_pct: number;
+  items: {
+    variant_id: string | null;
+    description: string;
+    quantity: number;
+    unit_price: number;
+    width_cm: number | null;
+    height_cm: number | null;
+    finishing: string | null;
+  }[];
+};
+
 const br = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 3 });
 const money = (n: number) =>
   n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -85,16 +120,38 @@ const num = (v: string) => {
 let rowSeq = 0;
 const newKey = () => `r${++rowSeq}`;
 
+/** Itens do pedido refeito: produto do catálogo com o preço atual do canal; o resto como estava. */
+function reorderRows(r: OrderFormReorder, byId: ReadonlyMap<string, VariantOption>): Row[] {
+  return r.items.map((i) => {
+    const v = i.variant_id ? byId.get(i.variant_id) : undefined;
+    return {
+      key: newKey(),
+      id: null,
+      variant_id: v ? v.id : null,
+      description: i.description,
+      quantity: br(i.quantity),
+      unit_price: money(v ? v.prices[r.channel] : i.unit_price),
+      width_cm: i.width_cm === null ? "" : br(i.width_cm),
+      height_cm: i.height_cm === null ? "" : br(i.height_cm),
+      finishing: i.finishing ?? "",
+      priceEdited: !v,
+    };
+  });
+}
+
 export function OrderForm({
   variants,
   payments,
   initial,
+  reorder,
   canEditRecipePrice = false,
   discountLimits,
 }: {
   variants: readonly VariantOption[];
   payments: readonly PaymentOption[];
   initial?: OrderFormInitial;
+  /** Só na criação: refazer um pedido entregue. */
+  reorder?: OrderFormReorder;
   /** Limite de desconto do vendedor e, com liberação, do gerente (em %). null: não foi possível ler. */
   discountLimits: { seller: number; manager: number } | null;
   /** pedidos.alterar_preco: pode trocar o preço de produto com ficha técnica. */
@@ -105,39 +162,50 @@ export function OrderForm({
   const [pending, startTransition] = useTransition();
   const byId = useMemo(() => new Map(variants.map((v) => [v.id, v])), [variants]);
 
-  const [channel, setChannel] = useState<SalesChannel>(initial?.channel ?? "balcao");
-  const [customerId, setCustomerId] = useState<string | null>(initial?.customer_id ?? null);
-  const [customerName, setCustomerName] = useState(initial?.customer_name ?? "");
-  const [customerPhone, setCustomerPhone] = useState(formatPhone(initial?.customer_phone ?? ""));
-  const [needsArt, setNeedsArt] = useState(initial?.needs_art ?? true);
+  const base = initial ?? reorder;
+  const [channel, setChannel] = useState<SalesChannel>(base?.channel ?? "balcao");
+  const [customerId, setCustomerId] = useState<string | null>(base?.customer_id ?? null);
+  const [customerName, setCustomerName] = useState(base?.customer_name ?? "");
+  const [customerPhone, setCustomerPhone] = useState(formatPhone(base?.customer_phone ?? ""));
+  const [needsArt, setNeedsArt] = useState(base?.needs_art ?? true);
   const [dueDate, setDueDate] = useState(initial?.due_date ?? "");
   const [dueTouched, setDueTouched] = useState(Boolean(initial));
-  const [paymentId, setPaymentId] = useState(initial?.payment_method_id ?? "__none");
-  const [discount, setDiscount] = useState(initial ? money(initial.discount) : "0,00");
+  const [paymentId, setPaymentId] = useState(base?.payment_method_id ?? "__none");
+  const [paymentTerms, setPaymentTerms] = useState(String(base?.payment_terms_days ?? 0));
+  const [discountInput, setDiscountInput] = useState(initial ? money(initial.discount) : "0,00");
+  // Desconto padrão do cliente (%): acompanha o subtotal até alguém digitar o desconto.
+  const [discountAuto, setDiscountAuto] = useState<number | null>(
+    reorder && reorder.discount_pct > 0 ? reorder.discount_pct : null,
+  );
+  const [customerHits, setCustomerHits] = useState<ReadonlyMap<string, CustomerHit>>(new Map());
   const [shipping, setShipping] = useState(initial ? money(initial.shipping) : "0,00");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [internalNotes, setInternalNotes] = useState(initial?.internal_notes ?? "");
   const [authorization, setAuthorization] = useState<DiscountAuthorization | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
-  const [asQuote, setAsQuote] = useState(false);
-  const [rows, setRows] = useState<Row[]>(
-    initial?.items.map((i) => ({
-      key: newKey(),
-      id: i.id,
-      variant_id: i.variant_id,
-      description: i.description,
-      quantity: br(i.quantity),
-      unit_price: money(i.unit_price),
-      width_cm: i.width_cm === null ? "" : br(i.width_cm),
-      height_cm: i.height_cm === null ? "" : br(i.height_cm),
-      finishing: i.finishing ?? "",
-      priceEdited: true,
-      locked: i.locked,
-    })) ?? [],
+  const [asQuote, setAsQuote] = useState(Boolean(reorder));
+  const [rows, setRows] = useState<Row[]>(() =>
+    reorder
+      ? reorderRows(reorder, byId)
+      : (initial?.items.map((i) => ({
+          key: newKey(),
+          id: i.id,
+          variant_id: i.variant_id,
+          description: i.description,
+          quantity: br(i.quantity),
+          unit_price: money(i.unit_price),
+          width_cm: i.width_cm === null ? "" : br(i.width_cm),
+          height_cm: i.height_cm === null ? "" : br(i.height_cm),
+          finishing: i.finishing ?? "",
+          priceEdited: true,
+          locked: i.locked,
+        })) ?? []),
   );
   const [productQuery, setProductQuery] = useState("");
 
   const subtotal = roundCents(rows.reduce((s, r) => s + num(r.quantity) * num(r.unit_price), 0));
+  const discount =
+    discountAuto !== null ? money(roundCents((subtotal * discountAuto) / 100)) : discountInput;
   const total = roundCents(subtotal - num(discount) + num(shipping));
   const discountPercent = subtotal > 0 ? roundCents((num(discount) * 100) / subtotal) : 0;
   // Sem os limites (falha ao ler), a tela não bloqueia: o banco confere ao salvar.
@@ -233,6 +301,7 @@ export function OrderForm({
 
   async function searchPeople(q: string): Promise<PickerOption[]> {
     const hits = await searchCustomers(q);
+    setCustomerHits(new Map(hits.map((h) => [h.id, h])));
     return hits.map((c) => ({
       value: c.id,
       label: c.name,
@@ -250,6 +319,8 @@ export function OrderForm({
       needs_art: needsArt,
       due_date: dueDate,
       payment_method_id: paymentId,
+      payment_terms_days: paymentTerms,
+      reorder_of_id: reorder?.fromId ?? "",
       discount,
       shipping,
       notes,
@@ -303,6 +374,25 @@ export function OrderForm({
         submit();
       }}
     >
+      {reorder && (
+        <div className="flex items-start gap-3 rounded-2xl border border-info/40 bg-info-soft p-4 text-sm">
+          <RotateCcw className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
+          <p>
+            Refazendo o{" "}
+            <Link
+              href={`/pedidos/${reorder.fromId}`}
+              className="font-medium underline underline-offset-4"
+            >
+              pedido #{reorder.fromNumber}
+            </Link>
+            . Os preços são os de hoje; confira antes de salvar.
+            {reorder.hasApprovedArt
+              ? " A arte aprovada daquele pedido fica como referência neste."
+              : " Aquele pedido não tem arte aprovada para usar como referência."}
+          </p>
+        </div>
+      )}
+
       {/* Cliente e canal */}
       <Section title="Cliente">
         <div className="grid gap-4 md:grid-cols-2">
@@ -317,11 +407,19 @@ export function OrderForm({
               onTextChange={(t) => {
                 setCustomerName(t);
                 setCustomerId(null);
+                if (!initial) setDiscountAuto(null);
               }}
               onPick={(o) => {
                 setCustomerId(o.value);
                 setCustomerName(o.label);
                 if (o.hint) setCustomerPhone(o.hint);
+                // Condições comerciais do cliente (só num pedido novo).
+                const hit = customerHits.get(o.value);
+                if (hit && !initial) {
+                  setPaymentTerms(String(hit.paymentTermsDays));
+                  setDiscountAuto(hit.discountPct > 0 ? hit.discountPct : null);
+                  if (hit.discountPct <= 0) setDiscountInput("0,00");
+                }
               }}
               search={searchPeople}
             />
@@ -572,7 +670,7 @@ export function OrderForm({
 
       {/* Pagamento */}
       <Section title="Pagamento e observações">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-pay`}>Forma de pagamento</Label>
             <Select value={paymentId} onValueChange={setPaymentId}>
@@ -590,6 +688,21 @@ export function OrderForm({
             </Select>
           </div>
           <div className="flex flex-col gap-2">
+            <Label htmlFor={`${ids}-terms`}>Prazo para pagar (dias)</Label>
+            <Input
+              id={`${ids}-terms`}
+              inputMode="numeric"
+              value={paymentTerms}
+              onChange={(e) => setPaymentTerms(e.target.value)}
+              className="text-right"
+              aria-describedby={`${ids}-terms-help`}
+            />
+            <p id={`${ids}-terms-help`} className="text-xs text-muted-foreground">
+              0 = à vista. Soma ao prazo de recebimento da forma de pagamento. Acima do prazo do
+              cadastro do cliente, só o CRM ou o financeiro.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
             <Label htmlFor={`${ids}-ship`}>Frete (R$)</Label>
             <Input
               id={`${ids}-ship`}
@@ -605,7 +718,10 @@ export function OrderForm({
               id={`${ids}-disc`}
               inputMode="decimal"
               value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
+              onChange={(e) => {
+                setDiscountInput(e.target.value);
+                setDiscountAuto(null);
+              }}
               className="text-right"
               aria-describedby={`${ids}-disc-help`}
             />
@@ -613,6 +729,7 @@ export function OrderForm({
               {num(discount) > 0 && subtotal > 0
                 ? `${discountPercent.toLocaleString("pt-BR")}% · `
                 : ""}
+              {discountAuto !== null && `Desconto do cliente: ${formatPercent(discountAuto)}. `}
               {discountLimits ? (
                 <>
                   Seu limite: {discountLimits.seller.toLocaleString("pt-BR")}%. Até{" "}

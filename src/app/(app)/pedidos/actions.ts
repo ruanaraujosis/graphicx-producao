@@ -38,6 +38,7 @@ export async function saveOrder(
     needs_art: v.needs_art,
     due_date: v.due_date,
     payment_method_id: v.payment_method_id,
+    payment_terms_days: v.payment_terms_days,
     discount: v.discount,
     shipping: v.shipping,
     notes: v.notes,
@@ -73,11 +74,13 @@ export async function saveOrder(
     return { ok: true, message: "Pedido atualizado.", data: { id } };
   }
 
+  // O pedido de origem só entra na criação (o banco também não deixa trocar depois).
+  const createFields = { ...fields, reorder_of_id: v.reorder_of_id ?? "" };
   const status: OrderStatus = v.as_quote ? "orcamento" : v.needs_art ? "aguardando_arte" : "novo";
   const { data, error } = await supabase.rpc("create_order", {
     p_org: membership.organizationId,
     p_status: status,
-    p_fields: fields,
+    p_fields: createFields,
     p_items: items,
     p_authorization: authorization,
   });
@@ -97,7 +100,14 @@ export async function saveOrder(
   };
 }
 
-export type CustomerHit = { id: string; name: string; phone: string | null };
+export type CustomerHit = {
+  id: string;
+  name: string;
+  phone: string | null;
+  /** Condições comerciais do cliente, para preencher o pedido. */
+  paymentTermsDays: number;
+  discountPct: number;
+};
 
 /** Busca rápida de clientes para o formulário do pedido. */
 export async function searchCustomers(q: string): Promise<CustomerHit[]> {
@@ -110,13 +120,19 @@ export async function searchCustomers(q: string): Promise<CustomerHit[]> {
   if (phone.length >= 4) filters.push(`whatsapp.ilike.%${phone}%`, `phone.ilike.%${phone}%`);
   const { data } = await supabase
     .from("customers")
-    .select("id, name, whatsapp, phone")
+    .select("id, name, whatsapp, phone, default_payment_terms_days, default_discount_pct")
     .eq("organization_id", membership.organizationId)
     .eq("active", true)
     .or(filters.join(","))
     .order("name")
     .limit(8);
-  return (data ?? []).map((c) => ({ id: c.id, name: c.name, phone: c.whatsapp ?? c.phone }));
+  return (data ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    phone: c.whatsapp ?? c.phone,
+    paymentTermsDays: c.default_payment_terms_days,
+    discountPct: Number(c.default_discount_pct),
+  }));
 }
 
 /** Muda o status. O banco confere quem pode mover para qual etapa. */

@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { parseDecimal } from "@/lib/form-schemas";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { formatPhone } from "@/lib/documents";
-import { searchCustomers } from "../../pedidos/actions";
+import { searchCustomers, type CustomerHit } from "../../pedidos/actions";
 import type { PaymentOption, VariantOption } from "../../pedidos/data";
 import { NewCustomerButton } from "../../pedidos/new-customer";
 import { createSale, customerOverdue, type OverdueInfo } from "../actions";
@@ -88,6 +88,9 @@ export function SaleForm({
   const [seller, setSeller] = useState(currentUserId);
   const [payment, setPayment] = useState(payments[0]?.value ?? "");
   const [discountText, setDiscountText] = useState("");
+  // Desconto padrão do cliente (%): acompanha o subtotal até alguém digitar o desconto.
+  const [discountAuto, setDiscountAuto] = useState<number | null>(null);
+  const [customerHits, setCustomerHits] = useState<ReadonlyMap<string, CustomerHit>>(new Map());
   const [notes, setNotes] = useState(settings.defaultNote);
   const [paid, setPaid] = useState(true);
   const [authorization, setAuthorization] = useState<Authorization | null>(null);
@@ -98,7 +101,11 @@ export function SaleForm({
   const bySku = new Map(variants.map((v) => [v.sku.toUpperCase(), v]));
   const byId = new Map(variants.map((v) => [v.id, v]));
   const subtotal = round2(lines.reduce((s, l) => s + round2(l.quantity * l.unitPrice), 0));
-  const discount = canDiscount ? Math.max(0, parseDecimal(discountText) ?? 0) : 0;
+  const discount = !canDiscount
+    ? 0
+    : discountAuto !== null
+      ? round2((subtotal * discountAuto) / 100)
+      : Math.max(0, parseDecimal(discountText) ?? 0);
   const total = Math.max(0, round2(subtotal - discount));
   const percent = subtotal > 0 ? round2((discount * 100) / subtotal) : 0;
   const short = lines.filter((l) => l.available !== null && l.quantity > l.available);
@@ -177,6 +184,8 @@ export function SaleForm({
   function pickCustomer(id: string | null) {
     setCustomerId(id);
     setOverdue(null);
+    const hit = id ? customerHits.get(id) : undefined;
+    setDiscountAuto(hit && hit.discountPct > 0 ? hit.discountPct : null);
     if (id && settings.warnOverdue) {
       void customerOverdue(id).then((info) => setOverdue(info && info.count > 0 ? info : null));
     }
@@ -188,6 +197,7 @@ export function SaleForm({
     setCustomerName("");
     setCustomerPhone("");
     setDiscountText("");
+    setDiscountAuto(null);
     setNotes(settings.defaultNote);
     setSeller(currentUserId);
     setPaid(true);
@@ -434,13 +444,15 @@ export function SaleForm({
               setCustomerName(o.label);
               if (o.hint) setCustomerPhone(o.hint);
             }}
-            search={async (q) =>
-              (await searchCustomers(q)).map((c) => ({
+            search={async (q) => {
+              const hits = await searchCustomers(q);
+              setCustomerHits(new Map(hits.map((h) => [h.id, h])));
+              return hits.map((c) => ({
                 value: c.id,
                 label: c.name,
                 hint: formatPhone(c.phone) || undefined,
-              }))
-            }
+              }));
+            }}
           />
           {customerId ? (
             <p className="flex flex-wrap items-center gap-2 text-xs text-success">
@@ -531,13 +543,18 @@ export function SaleForm({
               id="sale-discount"
               inputMode="decimal"
               placeholder="0,00"
-              value={discountText}
-              onChange={(e) => setDiscountText(e.target.value)}
+              value={discountAuto !== null ? discount.toFixed(2).replace(".", ",") : discountText}
+              onChange={(e) => {
+                setDiscountText(e.target.value);
+                setDiscountAuto(null);
+              }}
               className="min-h-11 md:min-h-9"
               aria-describedby="sale-discount-help"
             />
             <p id="sale-discount-help" className="text-xs text-muted-foreground">
               {discount > 0 ? `${percent.toLocaleString("pt-BR")}% · ` : ""}
+              {discountAuto !== null &&
+                `Desconto do cliente: ${discountAuto.toLocaleString("pt-BR")}%. `}
               Seu limite: {settings.sellerMaxDiscount.toLocaleString("pt-BR")}%. Até{" "}
               {settings.managerMaxDiscount.toLocaleString("pt-BR")}% com liberação do gerente.
             </p>
