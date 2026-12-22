@@ -2452,6 +2452,53 @@ export type Database = {
           },
         ];
       };
+      customer_notes: {
+        Row: {
+          id: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id: string | null;
+          body: string;
+          channel: string | null;
+          author_id: string | null;
+          created_at: string;
+          updated_at: string;
+          edited_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id?: string | null;
+          body: string;
+          channel?: string | null;
+          author_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          edited_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          customer_id?: string;
+          contact_id?: string | null;
+          body?: string;
+          channel?: string | null;
+          author_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+          edited_at?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_notes_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customer_consents: {
         Row: {
           id: string;
@@ -3823,6 +3870,33 @@ export type Database = {
           overdue_count: number | null;
           overdue_total: number | null;
           oldest_due: string | null;
+        }[];
+      };
+      customer_timeline: {
+        Args: {
+          p_customer: string;
+          p_before_at?: string;
+          p_before_key?: string;
+          p_limit?: number;
+        };
+        Returns: {
+          at: string;
+          key: string;
+          kind: string;
+          order_id: string | null;
+          order_number: number | null;
+          order_status: Database["public"]["Enums"]["order_status"] | null;
+          event_type: string | null;
+          from_status: Database["public"]["Enums"]["order_status"] | null;
+          to_status: Database["public"]["Enums"]["order_status"] | null;
+          message: string | null;
+          actor_id: string | null;
+          actor_label: string | null;
+          note_id: string | null;
+          contact_id: string | null;
+          consent_channel: Database["public"]["Enums"]["consent_channel"] | null;
+          consent_granted: boolean | null;
+          edited: boolean;
         }[];
       };
       create_sale: {

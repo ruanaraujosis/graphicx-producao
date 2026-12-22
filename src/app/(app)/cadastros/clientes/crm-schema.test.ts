@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consentSchema, contactSchema, referralSchema } from "./crm-schema";
+import { consentSchema, contactSchema, noteSchema, referralSchema } from "./crm-schema";
 import { customerSchema, withoutCrmFields } from "./schema";
 
 const baseCustomer = { person_type: "pf", name: "Carla", origin: "balcao", active: true };
@@ -107,5 +107,25 @@ describe("indicação", () => {
       referralSchema.parse({ referred_by_customer_id: "" }).referred_by_customer_id,
     ).toBeNull();
     expect(referralSchema.safeParse({ referred_by_customer_id: "abc" }).success).toBe(false);
+  });
+});
+
+describe("anotação do cliente", () => {
+  it("tira os espaços das pontas e aceita sem contato", () => {
+    const r = noteSchema.parse({ body: "  ligar à tarde  ", contact_id: "__none" });
+    expect(r).toEqual({ body: "ligar à tarde", contact_id: null });
+  });
+
+  it("recusa anotação em branco", () => {
+    expect(noteSchema.safeParse({ body: "   " }).success).toBe(false);
+  });
+
+  it("vai até 2000 caracteres", () => {
+    expect(noteSchema.safeParse({ body: "a".repeat(2000) }).success).toBe(true);
+    expect(noteSchema.safeParse({ body: "a".repeat(2001) }).success).toBe(false);
+  });
+
+  it("contato precisa ser um id válido", () => {
+    expect(noteSchema.safeParse({ body: "oi", contact_id: "x" }).success).toBe(false);
   });
 });
