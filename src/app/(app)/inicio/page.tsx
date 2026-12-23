@@ -25,6 +25,7 @@ import { formatCurrency, formatDateTime, TIME_ZONE } from "@/lib/format";
 import { addDays, todayIso } from "@/lib/orders/deadline";
 import { rankingFromTotals } from "@/lib/orders/ranking";
 import { BOARD_STATUSES, STATUS_LABELS, orderNumber, type OrderStatus } from "@/lib/orders/status";
+import { TASK_KIND_LABELS, type TaskKind } from "@/lib/crm/follow-ups";
 import { createClient } from "@/lib/supabase/server";
 import { TeamRankingTable } from "./team-ranking";
 
@@ -49,6 +50,9 @@ export default function InicioPage() {
         }
       >
         <Dashboard />
+      </Suspense>
+      <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-muted" />}>
+        <MyFollowUps />
       </Suspense>
       <Suspense fallback={<div className="h-64 animate-pulse rounded-2xl bg-muted" />}>
         <TeamRanking />
@@ -543,5 +547,66 @@ async function TeamRanking() {
       showMoney={showMoney}
       showProduction={showProduction}
     />
+  );
+}
+
+/** Follow-ups de hoje e atrasados: os da pessoa e a fila da equipe (o RLS limita o resto). */
+async function MyFollowUps() {
+  const { session, membership } = await requireOrg();
+  if (!can(membership.permissions, ["crm.ver", "pedidos.gerenciar", "cadastros.gerenciar"])) {
+    return null;
+  }
+  const today = todayIso();
+  // Fim do dia em São Paulo.
+  const endOfToday = `${addDays(today, 1)}T00:00:00-03:00`;
+  const startOfToday = new Date(`${today}T00:00:00-03:00`);
+  const supabase = await createClient();
+  const { data, error, count } = await supabase
+    .from("customer_tasks")
+    .select("id, title, kind, due_at, assigned_to, customer_id, customers(name)", {
+      count: "exact",
+    })
+    .eq("organization_id", membership.organizationId)
+    .eq("status", "aberta")
+    .lt("due_at", endOfToday)
+    .or(`assigned_to.is.null,assigned_to.eq.${session.id}`)
+    .order("due_at")
+    .limit(8);
+  if (error) return <LoadError what="os follow-ups" />;
+  const tasks = data ?? [];
+  return (
+    <Card title={`Meus follow-ups${count ? ` (${count})` : ""}`}>
+      {tasks.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nada para hoje. Bom trabalho!</p>
+      ) : (
+        <ul className="divide-y rounded-xl border">
+          {tasks.map((t) => {
+            const late = new Date(t.due_at) < startOfToday;
+            return (
+              <li key={t.id}>
+                <Link
+                  href={`/cadastros/clientes/${t.customer_id}`}
+                  className="flex min-h-11 items-center justify-between gap-3 p-3 hover:bg-muted/50"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{t.title}</p>
+                    <p className="truncate text-sm text-muted-foreground">
+                      {t.customers?.name ?? "Cliente"} ·{" "}
+                      {TASK_KIND_LABELS[t.kind as TaskKind] ?? t.kind}
+                      {t.assigned_to ? "" : " · fila da equipe"}
+                    </p>
+                  </div>
+                  {late ? (
+                    <span className="shrink-0 text-xs font-medium text-destructive">Atrasado</span>
+                  ) : (
+                    <span className="shrink-0 text-xs text-muted-foreground">Hoje</span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }

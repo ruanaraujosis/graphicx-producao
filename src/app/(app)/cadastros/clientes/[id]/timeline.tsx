@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ListChecks,
   Loader2,
   MessageSquareText,
   Package,
@@ -333,6 +334,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   pedido: Package,
   anotacao: MessageSquareText,
   consentimento: ShieldCheck,
+  followup: ListChecks,
 };
 
 /** Anotações mostram o texto; dos pedidos, só o que o cliente ou a equipe escreveu. */
@@ -359,6 +361,14 @@ function EntryTitle({
       <>
         <strong className="font-medium">{actor ?? "Alguém"}</strong> anotou
         {contact ? ` sobre a conversa com ${contact}` : ""}
+      </>
+    );
+  }
+  if (item.kind === "followup") {
+    return (
+      <>
+        <strong className="font-medium">{actor ?? "Alguém"}</strong> concluiu o follow-up
+        {contact ? ` com ${contact}` : ""}: {item.message}
       </>
     );
   }

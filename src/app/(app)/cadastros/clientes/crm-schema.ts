@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TASK_KINDS } from "@/lib/crm/follow-ups";
 import {
   bool,
   optionalEmail,
@@ -57,3 +58,21 @@ export const noteSchema = z.object({
 
 /** Itens por página da linha do tempo da ficha. */
 export const TIMELINE_PAGE = 20;
+
+/** "Eu" e "fila da equipe" no campo de responsável do follow-up. */
+export const ASSIGN_ME = "__me";
+export const ASSIGN_QUEUE = "__queue";
+
+export const taskSchema = z.object({
+  kind: z.enum(TASK_KINDS),
+  title: requiredText("o que fazer", 2, 160),
+  notes: optionalText(1000),
+  due_date: z.iso.date({ error: "Informe o dia." }),
+  assigned: z.union([z.literal(ASSIGN_ME), z.literal(ASSIGN_QUEUE), z.uuid()]),
+  contact_id: optionalUuid,
+});
+
+/** Dia do follow-up às 9h de São Paulo (sem horário de verão desde 2019). */
+export function dueAtOf(date: string) {
+  return `${date}T09:00:00-03:00`;
+}

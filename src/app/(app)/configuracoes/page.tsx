@@ -2,6 +2,7 @@ import {
   Building2,
   Code2,
   ChevronRight,
+  HeartHandshake,
   PlugZap,
   ShieldCheck,
   ShoppingCart,
@@ -59,6 +60,15 @@ const SECTIONS: {
     icon: ShoppingCart,
     tone: "teal",
     permission: "configuracoes.ver",
+  },
+  {
+    href: "/configuracoes/crm",
+    title: "CRM",
+    description:
+      "Follow-ups automáticos (orçamento vencendo, pós-entrega, cliente sumido) e modelos de mensagem.",
+    icon: HeartHandshake,
+    tone: "info",
+    permission: "crm.ver",
   },
   {
     href: "/configuracoes/sla",
