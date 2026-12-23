@@ -2499,6 +2499,153 @@ export type Database = {
           },
         ];
       };
+      customer_tasks: {
+        Row: {
+          id: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id: string | null;
+          order_id: string | null;
+          kind: string;
+          title: string;
+          notes: string | null;
+          assigned_to: string | null;
+          due_at: string;
+          status: string;
+          source: string;
+          created_by: string | null;
+          completed_at: string | null;
+          completed_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          customer_id: string;
+          contact_id?: string | null;
+          order_id?: string | null;
+          kind?: string;
+          title: string;
+          notes?: string | null;
+          assigned_to?: string | null;
+          due_at: string;
+          status?: string;
+          source?: string;
+          created_by?: string | null;
+          completed_at?: string | null;
+          completed_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          customer_id?: string;
+          contact_id?: string | null;
+          order_id?: string | null;
+          kind?: string;
+          title?: string;
+          notes?: string | null;
+          assigned_to?: string | null;
+          due_at?: string;
+          status?: string;
+          source?: string;
+          created_by?: string | null;
+          completed_at?: string | null;
+          completed_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_tasks_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_tasks_order_id_fkey";
+            columns: ["order_id"];
+            isOneToOne: false;
+            referencedRelation: "orders";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      crm_settings: {
+        Row: {
+          organization_id: string;
+          quote_expiring_enabled: boolean;
+          quote_expiring_days: number;
+          post_delivery_enabled: boolean;
+          post_delivery_days: number;
+          inactive_enabled: boolean;
+          inactive_days: number;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          quote_expiring_enabled?: boolean;
+          quote_expiring_days?: number;
+          post_delivery_enabled?: boolean;
+          post_delivery_days?: number;
+          inactive_enabled?: boolean;
+          inactive_days?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          quote_expiring_enabled?: boolean;
+          quote_expiring_days?: number;
+          post_delivery_enabled?: boolean;
+          post_delivery_days?: number;
+          inactive_enabled?: boolean;
+          inactive_days?: number;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      message_templates: {
+        Row: {
+          id: string;
+          organization_id: string;
+          name: string;
+          channel: string;
+          body: string;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          name: string;
+          channel?: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          organization_id?: string;
+          name?: string;
+          channel?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       customer_consents: {
         Row: {
           id: string;

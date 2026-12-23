@@ -32,6 +32,7 @@ import {
   ReferralEditor,
   type ContactRow,
 } from "./crm-panels";
+import { FollowUpsPanel, type TaskRow } from "./follow-ups";
 import { CustomerTimeline } from "./timeline";
 
 export const metadata = { title: "Cliente" };
@@ -134,37 +135,77 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
   // As contas são achadas pelos pedidos do cliente: sem ler pedidos, a lista viria vazia.
   const canFinance = can(perms, "financeiro.ver") && canOrders;
   const canReorder = can(perms, "pedidos.gerenciar") && !customer.anonymized_at;
-  const [summaryRes, ordersRes, receivablesRes] = await Promise.all([
-    canSummary
-      ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    canOrders
-      ? supabase
-          .from("orders")
-          .select("id, number, status, total, created_at, reorder_of_id")
-          .eq("organization_id", org)
-          .eq("customer_id", id)
-          .order("created_at", { ascending: false })
-          .limit(20)
-      : Promise.resolve({ data: [], error: null }),
-    canFinance
-      ? supabase
-          .from("receivables")
-          .select("id, description, gross, due_date, orders!inner(customer_id)")
-          .eq("organization_id", org)
-          .eq("orders.customer_id", id)
-          .eq("status", "aberto")
-          .order("due_date")
-          .limit(50)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-  for (const res of [summaryRes, ordersRes, receivablesRes]) {
+  const taskColumns =
+    "id, kind, title, notes, assigned_to, due_at, status, source, contact_id, completed_at, orders(number, quote_valid_until)";
+  const [summaryRes, ordersRes, receivablesRes, openTasksRes, closedTasksRes, templatesRes] =
+    await Promise.all([
+      canSummary
+        ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      canOrders
+        ? supabase
+            .from("orders")
+            .select("id, number, status, total, created_at, reorder_of_id")
+            .eq("organization_id", org)
+            .eq("customer_id", id)
+            .order("created_at", { ascending: false })
+            .limit(20)
+        : Promise.resolve({ data: [], error: null }),
+      canFinance
+        ? supabase
+            .from("receivables")
+            .select("id, description, gross, due_date, orders!inner(customer_id)")
+            .eq("organization_id", org)
+            .eq("orders.customer_id", id)
+            .eq("status", "aberto")
+            .order("due_date")
+            .limit(50)
+        : Promise.resolve({ data: [], error: null }),
+      // Follow-ups: o RLS mostra os da pessoa, os que ela criou e a fila da equipe.
+      supabase
+        .from("customer_tasks")
+        .select(taskColumns)
+        .eq("organization_id", org)
+        .eq("customer_id", id)
+        .eq("status", "aberta")
+        .order("due_at")
+        .limit(50),
+      supabase
+        .from("customer_tasks")
+        .select(taskColumns)
+        .eq("organization_id", org)
+        .eq("customer_id", id)
+        .neq("status", "aberta")
+        .order("completed_at", { ascending: false })
+        .limit(10),
+      supabase
+        .from("message_templates")
+        .select("id, name, body")
+        .eq("organization_id", org)
+        .eq("channel", "whatsapp")
+        .order("name"),
+    ]);
+  for (const res of [
+    summaryRes,
+    ordersRes,
+    receivablesRes,
+    openTasksRes,
+    closedTasksRes,
+    templatesRes,
+  ]) {
     if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
   }
   const summary = summaryRes.data;
   const orders = (ordersRes.data ?? []) as OrderRow[];
   const receivables = receivablesRes.data ?? [];
   const today = todayIso();
+  const tasks: TaskRow[] = [...(openTasksRes.data ?? []), ...(closedTasksRes.data ?? [])].map(
+    ({ orders: order, ...t }) => ({
+      ...t,
+      order_number: order?.number ?? null,
+      quote_valid_until: order?.quote_valid_until ?? null,
+    }),
+  );
 
   // Pedidos com arte aprovada: referência ao refazer.
   const approvedArt = new Set<string>();
@@ -376,16 +417,45 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
       <Tabs defaultValue="linha" className="gap-4">
         <TabsList className="h-auto w-full flex-wrap justify-start md:w-fit">
           <TabsTrigger value="linha">Linha do tempo</TabsTrigger>
+          <TabsTrigger value="followups">
+            Follow-ups
+            {tasks.some((t) => t.status === "aberta")
+              ? ` (${tasks.filter((t) => t.status === "aberta").length})`
+              : ""}
+          </TabsTrigger>
           {canOrders && <TabsTrigger value="pedidos">Pedidos e orçamentos</TabsTrigger>}
           {canFinance && <TabsTrigger value="contas">Contas em aberto</TabsTrigger>}
           {can(perms, "arquivos.ver") && <TabsTrigger value="arquivos">Arquivos</TabsTrigger>}
           <TabsTrigger value="contatos">Contatos</TabsTrigger>
         </TabsList>
 
+        <TabsContent value="followups">
+          <Section
+            title="Follow-ups"
+            description="Próximos contatos com o cliente. Você vê os seus, os que criou e a fila da equipe."
+          >
+            <FollowUpsPanel
+              customerId={id}
+              customerName={customer.name}
+              customerWhatsapp={customer.whatsapp}
+              organizationName={membership.name}
+              tasks={tasks}
+              contacts={contacts.map((c) => ({ id: c.id, name: c.name, whatsapp: c.whatsapp }))}
+              templates={templatesRes.data ?? []}
+              team={team}
+              canWrite={editable}
+              canAssignOthers={can(perms, "crm.gerenciar")}
+              currentUserId={session.id}
+              whatsappRefused={status.get("whatsapp")?.granted === false}
+              today={today}
+            />
+          </Section>
+        </TabsContent>
+
         <TabsContent value="linha">
           <Section
             title="Linha do tempo"
-            description="Pedidos, artes, propostas, anotações da equipe e consentimentos, do mais recente ao mais antigo."
+            description="Pedidos, artes, propostas, anotações, follow-ups concluídos e consentimentos, do mais recente ao mais antigo."
           >
             <CustomerTimeline
               customerId={id}

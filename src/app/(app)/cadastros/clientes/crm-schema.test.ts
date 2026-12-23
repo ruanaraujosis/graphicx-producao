@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { consentSchema, contactSchema, noteSchema, referralSchema } from "./crm-schema";
+import {
+  ASSIGN_ME,
+  consentSchema,
+  contactSchema,
+  dueAtOf,
+  noteSchema,
+  referralSchema,
+  taskSchema,
+} from "./crm-schema";
 import { customerSchema, withoutCrmFields } from "./schema";
 
 const baseCustomer = { person_type: "pf", name: "Carla", origin: "balcao", active: true };
@@ -127,5 +135,29 @@ describe("anotação do cliente", () => {
 
   it("contato precisa ser um id válido", () => {
     expect(noteSchema.safeParse({ body: "oi", contact_id: "x" }).success).toBe(false);
+  });
+});
+
+describe("follow-up", () => {
+  const base = {
+    kind: "ligar",
+    title: "Ligar para fechar",
+    due_date: "2026-12-23",
+    assigned: ASSIGN_ME,
+  };
+
+  it('aceita o follow-up com o responsável "eu" e sem contato', () => {
+    const r = taskSchema.parse({ ...base, contact_id: "__none", notes: "" });
+    expect(r).toMatchObject({ kind: "ligar", assigned: ASSIGN_ME, contact_id: null, notes: null });
+  });
+
+  it("recusa tipo, dia e responsável inválidos", () => {
+    expect(taskSchema.safeParse({ ...base, kind: "fax" }).success).toBe(false);
+    expect(taskSchema.safeParse({ ...base, due_date: "23/12/2026" }).success).toBe(false);
+    expect(taskSchema.safeParse({ ...base, assigned: "fulano" }).success).toBe(false);
+  });
+
+  it("o dia vira 9h de São Paulo", () => {
+    expect(new Date(dueAtOf("2026-12-23")).toISOString()).toBe("2026-12-23T12:00:00.000Z");
   });
 });
