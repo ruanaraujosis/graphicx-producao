@@ -1,4 +1,4 @@
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Users } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BackLink, ListSkeleton } from "@/components/kit/back-link";
@@ -6,6 +6,7 @@ import { ChannelBadge } from "@/components/kit/channel-badge";
 import { DataList, Pagination, Pill } from "@/components/kit/data-list";
 import { ListSearch } from "@/components/kit/list-search";
 import { PageHeader } from "@/components/kit/page-header";
+import { Button } from "@/components/ui/button";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { formatDocument, formatPhone } from "@/lib/documents";
@@ -40,6 +41,7 @@ async function Clientes({ searchParams }: { searchParams: Params }) {
   // Pedidos do titular (LGPD): permissão própria, por ser irreversível.
   const canPrivacy = can(membership.permissions, "lgpd.gerenciar");
   const canFiles = can(membership.permissions, "arquivos.ver");
+  const canSegments = can(membership.permissions, "crm.ver");
   const { q, page, from, to } = parseListParams(await searchParams);
 
   const supabase = await createClient();
@@ -76,7 +78,21 @@ async function Clientes({ searchParams }: { searchParams: Params }) {
       <PageHeader
         title="Clientes"
         description="Pessoas e empresas que compram da gráfica, de todos os canais."
-        actions={canManage ? <CustomerFormDialog owners={owners} /> : undefined}
+        actions={
+          canManage || canSegments ? (
+            <>
+              {canSegments && (
+                <Button variant="outline" asChild className="min-h-11 md:min-h-9">
+                  <Link href="/cadastros/clientes/segmentos">
+                    <Users />
+                    Segmentos
+                  </Link>
+                </Button>
+              )}
+              {canManage && <CustomerFormDialog owners={owners} />}
+            </>
+          ) : undefined
+        }
       />
       <ListSearch placeholder="Buscar por nome, CPF/CNPJ, e-mail ou WhatsApp" />
       <DataList
