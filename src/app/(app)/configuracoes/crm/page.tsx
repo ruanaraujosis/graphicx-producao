@@ -59,6 +59,8 @@ async function Content() {
             post_delivery_days: s?.post_delivery_days ?? CRM_DEFAULTS.post_delivery_days,
             inactive_enabled: s?.inactive_enabled ?? CRM_DEFAULTS.inactive_enabled,
             inactive_days: s?.inactive_days ?? CRM_DEFAULTS.inactive_days,
+            repurchase_enabled: s?.repurchase_enabled ?? CRM_DEFAULTS.repurchase_enabled,
+            repurchase_days: s?.repurchase_days ?? CRM_DEFAULTS.repurchase_days,
           }}
         />
       </section>

@@ -16,6 +16,8 @@ export const crmSettingsSchema = z.object({
   post_delivery_days: days(1, 90),
   inactive_enabled: z.boolean(),
   inactive_days: days(30, 730),
+  repurchase_enabled: z.boolean(),
+  repurchase_days: days(1, 60),
 });
 export type CrmSettingsValues = z.infer<typeof crmSettingsSchema>;
 
@@ -26,6 +28,8 @@ export const CRM_DEFAULTS: CrmSettingsValues = {
   post_delivery_days: 7,
   inactive_enabled: true,
   inactive_days: 90,
+  repurchase_enabled: true,
+  repurchase_days: 14,
 };
 
 export const templateSchema = z.object({
