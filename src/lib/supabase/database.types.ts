@@ -2499,6 +2499,51 @@ export type Database = {
           },
         ];
       };
+      customer_segments: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          filters: Json;
+          id: string;
+          name: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          filters?: Json;
+          id?: string;
+          name: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          filters?: Json;
+          id?: string;
+          name?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_segments_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_segments_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customer_tasks: {
         Row: {
           id: string;
@@ -4044,6 +4089,34 @@ export type Database = {
           consent_channel: Database["public"]["Enums"]["consent_channel"] | null;
           consent_granted: boolean | null;
           edited: boolean;
+        }[];
+      };
+      segment_export: {
+        Args: {
+          p_org: string;
+          p_filters: Json;
+          p_channel: string;
+          p_only_consented?: boolean;
+          p_segment?: string;
+        };
+        Returns: Json;
+      };
+      segment_preview: {
+        Args: { p_org: string; p_filters: Json; p_limit?: number };
+        Returns: {
+          total_count: number;
+          customer_id: string;
+          name: string;
+          city: string | null;
+          state: string | null;
+          tags: string[];
+          owner_id: string | null;
+          orders_count: number;
+          last_purchase_at: string | null;
+          total_bought: number | null;
+          consent_whatsapp: boolean | null;
+          consent_email: boolean | null;
+          consent_sms: boolean | null;
         }[];
       };
       create_sale: {
