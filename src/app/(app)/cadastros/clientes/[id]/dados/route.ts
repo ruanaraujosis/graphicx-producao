@@ -25,7 +25,7 @@ export async function GET(
     .maybeSingle();
   if (!customer) return new Response("Cliente não encontrado.", { status: 404 });
 
-  const [contactsRes, consentsRes] = await Promise.all([
+  const [contactsRes, consentsRes, notesRes] = await Promise.all([
     supabase
       .from("customer_contacts")
       .select("name, role, email, phone, whatsapp, is_primary, notes, created_at")
@@ -38,6 +38,12 @@ export async function GET(
       .eq("customer_id", id.data)
       .eq("organization_id", membership.organizationId)
       .order("recorded_at"),
+    supabase
+      .from("customer_notes")
+      .select("body, created_at, updated_at")
+      .eq("customer_id", id.data)
+      .eq("organization_id", membership.organizationId)
+      .order("created_at"),
   ]);
 
   const { data: orders, error: ordersError } = await supabase
@@ -50,7 +56,7 @@ export async function GET(
     .order("created_at");
 
   // Exportação incompleta seria uma resposta errada ao titular: melhor falhar e tentar de novo.
-  const failed = [contactsRes.error, consentsRes.error, ordersError].find(Boolean);
+  const failed = [contactsRes.error, consentsRes.error, notesRes.error, ordersError].find(Boolean);
   if (failed) {
     console.error("LGPD: falha ao montar a exportação", failed.message);
     return new Response("Não foi possível gerar a exportação. Tente de novo.", { status: 500 });
@@ -64,6 +70,7 @@ export async function GET(
     cliente: customer,
     contatos: contactsRes.data ?? [],
     consentimentos: consentsRes.data ?? [],
+    anotacoes: notesRes.data ?? [],
     pedidos: (orders ?? []).map(({ order_items, art_reviews, ...order }) => ({
       ...order,
       itens: order_items,

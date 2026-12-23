@@ -16,6 +16,7 @@ import { formatCurrency, formatDateTime, formatPercent } from "@/lib/format";
 import { daysBetween, todayIso } from "@/lib/orders/deadline";
 import { STATUS_LABELS, type OrderStatus } from "@/lib/orders/status";
 import { createClient } from "@/lib/supabase/server";
+import { loadTimeline } from "../crm-actions";
 import { CustomerFormDialog, type CustomerRow } from "../customer-form";
 import {
   CONSENT_CHANNEL_LABELS,
@@ -31,6 +32,7 @@ import {
   ReferralEditor,
   type ContactRow,
 } from "./crm-panels";
+import { CustomerTimeline } from "./timeline";
 
 export const metadata = { title: "Cliente" };
 
@@ -63,7 +65,7 @@ type OrderRow = {
 };
 
 async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]">["params"] }) {
-  const { membership } = await requireOrg(["cadastros.ver", "pedidos.ver", "crm.ver"]);
+  const { session, membership } = await requireOrg(["cadastros.ver", "pedidos.ver", "crm.ver"]);
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
   const org = membership.organizationId;
@@ -85,41 +87,43 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
   if (error) throw new Error(`Falha ao ler o cliente: ${error.message}`);
   if (!customer) notFound();
 
-  const [team, contactsRes, statusRes, historyRes, referrerRes, referredRes] = await Promise.all([
-    loadTeamOptions(org),
-    supabase
-      .from("customer_contacts")
-      .select("id, name, role, email, phone, whatsapp, is_primary, notes")
-      .eq("customer_id", id)
-      .eq("organization_id", org)
-      .order("is_primary", { ascending: false })
-      .order("name"),
-    supabase
-      .from("customer_consent_status")
-      .select("channel, granted, source, recorded_at")
-      .eq("customer_id", id)
-      .eq("organization_id", org),
-    supabase
-      .from("customer_consents")
-      .select("id, channel, granted, source, contact_id, recorded_by, recorded_at")
-      .eq("customer_id", id)
-      .eq("organization_id", org)
-      .order("recorded_at", { ascending: false })
-      .limit(20),
-    customer.referred_by_customer_id
-      ? supabase
-          .from("customers")
-          .select("id, name")
-          .eq("id", customer.referred_by_customer_id)
-          .eq("organization_id", org)
-          .maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    supabase
-      .from("customers")
-      .select("id", { count: "exact", head: true })
-      .eq("organization_id", org)
-      .eq("referred_by_customer_id", id),
-  ]);
+  const [team, timeline, contactsRes, statusRes, historyRes, referrerRes, referredRes] =
+    await Promise.all([
+      loadTeamOptions(org),
+      loadTimeline(id, null),
+      supabase
+        .from("customer_contacts")
+        .select("id, name, role, email, phone, whatsapp, is_primary, notes")
+        .eq("customer_id", id)
+        .eq("organization_id", org)
+        .order("is_primary", { ascending: false })
+        .order("name"),
+      supabase
+        .from("customer_consent_status")
+        .select("channel, granted, source, recorded_at")
+        .eq("customer_id", id)
+        .eq("organization_id", org),
+      supabase
+        .from("customer_consents")
+        .select("id, channel, granted, source, contact_id, recorded_by, recorded_at")
+        .eq("customer_id", id)
+        .eq("organization_id", org)
+        .order("recorded_at", { ascending: false })
+        .limit(20),
+      customer.referred_by_customer_id
+        ? supabase
+            .from("customers")
+            .select("id, name")
+            .eq("id", customer.referred_by_customer_id)
+            .eq("organization_id", org)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null }),
+      supabase
+        .from("customers")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", org)
+        .eq("referred_by_customer_id", id),
+    ]);
   for (const res of [contactsRes, statusRes, historyRes, referrerRes, referredRes]) {
     if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
   }
@@ -369,13 +373,31 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
         </Section>
       </div>
 
-      <Tabs defaultValue={canOrders ? "pedidos" : "contatos"} className="gap-4">
+      <Tabs defaultValue="linha" className="gap-4">
         <TabsList className="h-auto w-full flex-wrap justify-start md:w-fit">
+          <TabsTrigger value="linha">Linha do tempo</TabsTrigger>
           {canOrders && <TabsTrigger value="pedidos">Pedidos e orçamentos</TabsTrigger>}
           {canFinance && <TabsTrigger value="contas">Contas em aberto</TabsTrigger>}
           {can(perms, "arquivos.ver") && <TabsTrigger value="arquivos">Arquivos</TabsTrigger>}
           <TabsTrigger value="contatos">Contatos</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="linha">
+          <Section
+            title="Linha do tempo"
+            description="Pedidos, artes, propostas, anotações da equipe e consentimentos, do mais recente ao mais antigo."
+          >
+            <CustomerTimeline
+              customerId={id}
+              initial={timeline}
+              people={Object.fromEntries(people)}
+              contacts={contacts.map((c) => ({ id: c.id, name: c.name }))}
+              canWrite={editable}
+              canDelete={can(perms, "crm.gerenciar") && !anonymized}
+              currentUserId={session.id}
+            />
+          </Section>
+        </TabsContent>
 
         {canOrders && (
           <TabsContent value="pedidos">

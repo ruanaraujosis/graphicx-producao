@@ -49,3 +49,11 @@ export const consentSchema = z.object({
 });
 
 export const referralSchema = z.object({ referred_by_customer_id: optionalUuid });
+
+export const noteSchema = z.object({
+  body: requiredText("a anotação", 1, 2000),
+  contact_id: optionalUuid,
+});
+
+/** Itens por página da linha do tempo da ficha. */
+export const TIMELINE_PAGE = 20;
