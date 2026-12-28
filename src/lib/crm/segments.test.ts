@@ -53,6 +53,15 @@ describe("filtros de segmento", () => {
     });
   });
 
+  it("lê o rótulo RFV e recusa um desconhecido", () => {
+    expect(filtersFromParams({ rfv: "em_risco" })).toEqual({
+      ok: true,
+      filters: { rfv_label: "em_risco" },
+    });
+    expect(filtersFromParams({ rfv: "sem_compras" }).ok).toBe(true);
+    expect(filtersFromParams({ rfv: "vip" }).ok).toBe(false);
+  });
+
   it("não aceita chave que o banco não conhece", () => {
     expect(segmentFiltersSchema.safeParse({ senha: "x" }).success).toBe(false);
   });

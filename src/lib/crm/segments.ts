@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { parseDecimal } from "@/lib/form-schemas";
+import { RFV_FILTERS } from "./rfv";
 
 /**
  * Segmentos de clientes do CRM. Os filtros andam na URL da tela (para a prévia e a
@@ -48,6 +49,7 @@ export const segmentFiltersSchema = z
     origin: z.enum(ORIGINS),
     consent_channel: z.enum(CONSENT_CHANNELS),
     consent_status: z.enum(CONSENT_STATUSES),
+    rfv_label: z.enum(RFV_FILTERS),
     include_inactive: z.boolean(),
   })
   .partial()
@@ -83,6 +85,7 @@ const PARAM = {
   origin: "origem",
   consent_channel: "canal",
   consent_status: "consent",
+  rfv_label: "rfv",
   include_inactive: "inativos",
 } as const satisfies Record<keyof SegmentFilters, string>;
 
@@ -124,7 +127,14 @@ export function filtersFromParams(
     ];
     if (list.length) raw.tags = list;
   }
-  for (const key of ["owner", "city", "origin", "consent_channel", "consent_status"] as const) {
+  for (const key of [
+    "owner",
+    "city",
+    "origin",
+    "consent_channel",
+    "consent_status",
+    "rfv_label",
+  ] as const) {
     const v = first(params[PARAM[key]]);
     if (v !== undefined) raw[key] = v;
   }

@@ -22,6 +22,7 @@ import {
   segmentFiltersSchema,
   type SegmentFilters,
 } from "@/lib/crm/segments";
+import { RFV_FILTERS, rfvFilterName } from "@/lib/crm/rfv";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import { loadTeamOptions, type TeamOption } from "../team";
@@ -273,6 +274,16 @@ function FiltersForm({
             {CONSENT_STATUSES.map((c) => (
               <option key={c} value={c}>
                 {CONSENT_STATUS_LABELS[c]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field id="f-rfv" label="Classificação RFV">
+          <select id="f-rfv" name="rfv" defaultValue={filters.rfv_label ?? ""} className={SELECT}>
+            <option value="">Qualquer</option>
+            {RFV_FILTERS.map((r) => (
+              <option key={r} value={r}>
+                {rfvFilterName(r)}
               </option>
             ))}
           </select>

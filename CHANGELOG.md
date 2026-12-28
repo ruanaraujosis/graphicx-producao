@@ -4,6 +4,16 @@ Todas as mudanças relevantes deste projeto. Formato baseado em [Keep a Changelo
 
 ## [Não lançado]
 
+### Adicionado
+
+- **CRM, cadastro do cliente (roadmap de vendas, item 2):** vários contatos por cliente, com um principal; aceite de ofertas por canal (WhatsApp, e-mail e SMS), com histórico de quando e onde foi registrado; etiquetas, responsável pela carteira e quem indicou. Nova permissão de CRM (ver e gerenciar), dada a quem já gerencia vendas.
+- **Ficha do cliente:** resumo de compras, aviso de conta vencida e abas de pedidos, contas em aberto, arquivos e contatos. O cliente pode ter prazo de pagamento e desconto padrão, que já preenchem o pedido e a venda (desconto acima do limite continua pedindo liberação). **Refazer pedido** entregue cria um orçamento novo com o preço atual.
+- **Anotações e linha do tempo:** pedidos, artes, propostas, devoluções, anotações e aceites de ofertas do cliente num só lugar.
+- **Follow-ups:** lista por pessoa e fila da equipe, bloco **Meus follow-ups** no Início e sugestões diárias (orçamento vencendo, pós-entrega e cliente sem comprar). O botão de WhatsApp abre a mensagem pronta; o sistema não envia nada sozinho. Regras e modelos em _Configurações → CRM_.
+- **Segmentos de clientes:** filtros salvos e exportação CSV/Excel. Por padrão saem só os clientes que aceitaram ofertas, nunca os que recusaram, e cada exportação fica na auditoria.
+- **Recompra prevista:** por categoria de produto, a ficha mostra a próxima compra esperada e uma regra sugere o follow-up antes dela.
+- **LGPD no CRM:** anonimizar o cliente e exportar os dados dele passam a cobrir as informações novas.
+
 ### Alterado
 
 - **Ranking e comissão da equipe:** devoluções de vendas (totais ou parciais) passam a sair do valor vendido e, com isso, da comissão do vendedor.
