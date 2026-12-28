@@ -55,6 +55,7 @@ const REORDERABLE: readonly OrderStatus[] = ["entregue", "vendido"];
 
 /** "2026-12-20" → "20/12/2026", sem passar por fuso horário. */
 const isoDate = (d: string) => d.slice(0, 10).split("-").reverse().join("/");
+const shortDate = (d: string) => isoDate(d).slice(0, 5);
 
 type OrderRow = {
   id: string;
@@ -137,54 +138,72 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
   const canReorder = can(perms, "pedidos.gerenciar") && !customer.anonymized_at;
   const taskColumns =
     "id, kind, title, notes, assigned_to, due_at, status, source, contact_id, completed_at, orders(number, quote_valid_until)";
-  const [summaryRes, ordersRes, receivablesRes, openTasksRes, closedTasksRes, templatesRes] =
-    await Promise.all([
-      canSummary
-        ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      canOrders
-        ? supabase
-            .from("orders")
-            .select("id, number, status, total, created_at, reorder_of_id")
-            .eq("organization_id", org)
-            .eq("customer_id", id)
-            .order("created_at", { ascending: false })
-            .limit(20)
-        : Promise.resolve({ data: [], error: null }),
-      canFinance
-        ? supabase
-            .from("receivables")
-            .select("id, description, gross, due_date, orders!inner(customer_id)")
-            .eq("organization_id", org)
-            .eq("orders.customer_id", id)
-            .eq("status", "aberto")
-            .order("due_date")
-            .limit(50)
-        : Promise.resolve({ data: [], error: null }),
-      // Follow-ups: o RLS mostra os da pessoa, os que ela criou e a fila da equipe.
-      supabase
-        .from("customer_tasks")
-        .select(taskColumns)
-        .eq("organization_id", org)
-        .eq("customer_id", id)
-        .eq("status", "aberta")
-        .order("due_at")
-        .limit(50),
-      supabase
-        .from("customer_tasks")
-        .select(taskColumns)
-        .eq("organization_id", org)
-        .eq("customer_id", id)
-        .neq("status", "aberta")
-        .order("completed_at", { ascending: false })
-        .limit(10),
-      supabase
-        .from("message_templates")
-        .select("id, name, body")
-        .eq("organization_id", org)
-        .eq("channel", "whatsapp")
-        .order("name"),
-    ]);
+  const [
+    summaryRes,
+    ordersRes,
+    receivablesRes,
+    openTasksRes,
+    closedTasksRes,
+    templatesRes,
+    forecastsRes,
+  ] = await Promise.all([
+    canSummary
+      ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    canOrders
+      ? supabase
+          .from("orders")
+          .select("id, number, status, total, created_at, reorder_of_id")
+          .eq("organization_id", org)
+          .eq("customer_id", id)
+          .order("created_at", { ascending: false })
+          .limit(20)
+      : Promise.resolve({ data: [], error: null }),
+    canFinance
+      ? supabase
+          .from("receivables")
+          .select("id, description, gross, due_date, orders!inner(customer_id)")
+          .eq("organization_id", org)
+          .eq("orders.customer_id", id)
+          .eq("status", "aberto")
+          .order("due_date")
+          .limit(50)
+      : Promise.resolve({ data: [], error: null }),
+    // Follow-ups: o RLS mostra os da pessoa, os que ela criou e a fila da equipe.
+    supabase
+      .from("customer_tasks")
+      .select(taskColumns)
+      .eq("organization_id", org)
+      .eq("customer_id", id)
+      .eq("status", "aberta")
+      .order("due_at")
+      .limit(50),
+    supabase
+      .from("customer_tasks")
+      .select(taskColumns)
+      .eq("organization_id", org)
+      .eq("customer_id", id)
+      .neq("status", "aberta")
+      .order("completed_at", { ascending: false })
+      .limit(10),
+    supabase
+      .from("message_templates")
+      .select("id, name, body")
+      .eq("organization_id", org)
+      .eq("channel", "whatsapp")
+      .order("name"),
+    // Recompra prevista por categoria (calculada pela rotina diária). É histórico de compra:
+    // só para quem vê o resumo.
+    canSummary
+      ? supabase
+          .from("customer_repurchase_forecasts")
+          .select("next_expected_on, avg_interval_days, product_categories(name)")
+          .eq("organization_id", org)
+          .eq("customer_id", id)
+          .order("next_expected_on")
+          .limit(5)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
   for (const res of [
     summaryRes,
     ordersRes,
@@ -192,6 +211,7 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
     openTasksRes,
     closedTasksRes,
     templatesRes,
+    forecastsRes,
   ]) {
     if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
   }
@@ -222,6 +242,17 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
     if (artError) throw new Error(`Falha ao carregar as artes: ${artError.message}`);
     for (const a of arts ?? []) approvedArt.add(a.order_id);
   }
+  const forecasts = (forecastsRes.data ?? []).flatMap((f) =>
+    f.product_categories
+      ? [
+          {
+            category: f.product_categories.name,
+            next_expected_on: f.next_expected_on,
+            avg_interval_days: f.avg_interval_days,
+          },
+        ]
+      : [],
+  );
   const lastPurchaseDays = summary?.last_purchase_at
     ? daysBetween(todayIsoOf(summary.last_purchase_at), today)
     : null;
@@ -339,6 +370,26 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
                 "—"
               )}
             </Item>
+            {canSummary && (
+              <Item label="Próxima compra prevista">
+                {forecasts.length > 0 ? (
+                  <ul className="flex flex-col gap-1">
+                    {forecasts.map((f) => (
+                      <li key={f.category}>
+                        {f.category}, por volta de {shortDate(f.next_expected_on)}
+                        <span className="text-muted-foreground">
+                          {" "}
+                          (compra a cada {f.avg_interval_days} dias
+                          {f.next_expected_on < today ? ", já passou" : ""})
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  "Sem histórico suficiente"
+                )}
+              </Item>
+            )}
             <Item label="Clientes que indicou">{String(referredRes.count ?? 0)}</Item>
             <Item label="Prazo para pagar">
               {customer.default_payment_terms_days > 0

@@ -2499,6 +2499,61 @@ export type Database = {
           },
         ];
       };
+      customer_repurchase_forecasts: {
+        Row: {
+          organization_id: string;
+          customer_id: string;
+          category_id: string;
+          purchases: number;
+          avg_interval_days: number;
+          last_purchase_on: string;
+          next_expected_on: string;
+          computed_at: string;
+        };
+        Insert: {
+          organization_id: string;
+          customer_id: string;
+          category_id: string;
+          purchases: number;
+          avg_interval_days: number;
+          last_purchase_on: string;
+          next_expected_on: string;
+          computed_at?: string;
+        };
+        Update: {
+          organization_id?: string;
+          customer_id?: string;
+          category_id?: string;
+          purchases?: number;
+          avg_interval_days?: number;
+          last_purchase_on?: string;
+          next_expected_on?: string;
+          computed_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_repurchase_forecasts_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "product_categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_repurchase_forecasts_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: false;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_repurchase_forecasts_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customer_segments: {
         Row: {
           created_at: string;
@@ -2551,6 +2606,7 @@ export type Database = {
           customer_id: string;
           contact_id: string | null;
           order_id: string | null;
+          product_category_id: string | null;
           kind: string;
           title: string;
           notes: string | null;
@@ -2570,6 +2626,7 @@ export type Database = {
           customer_id: string;
           contact_id?: string | null;
           order_id?: string | null;
+          product_category_id?: string | null;
           kind?: string;
           title: string;
           notes?: string | null;
@@ -2589,6 +2646,7 @@ export type Database = {
           customer_id?: string;
           contact_id?: string | null;
           order_id?: string | null;
+          product_category_id?: string | null;
           kind?: string;
           title?: string;
           notes?: string | null;
@@ -2628,6 +2686,8 @@ export type Database = {
           post_delivery_days: number;
           inactive_enabled: boolean;
           inactive_days: number;
+          repurchase_enabled: boolean;
+          repurchase_days: number;
           updated_by: string | null;
           created_at: string;
           updated_at: string;
@@ -2640,6 +2700,8 @@ export type Database = {
           post_delivery_days?: number;
           inactive_enabled?: boolean;
           inactive_days?: number;
+          repurchase_enabled?: boolean;
+          repurchase_days?: number;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -2652,6 +2714,8 @@ export type Database = {
           post_delivery_days?: number;
           inactive_enabled?: boolean;
           inactive_days?: number;
+          repurchase_enabled?: boolean;
+          repurchase_days?: number;
           updated_by?: string | null;
           created_at?: string;
           updated_at?: string;

@@ -19,8 +19,9 @@ import { deleteTemplate, saveCrmSettings, saveTemplate } from "./actions";
 import { templateSchema, type CrmSettingsValues } from "./schema";
 
 type Rule = {
-  enabled: "quote_expiring_enabled" | "post_delivery_enabled" | "inactive_enabled";
-  days: "quote_expiring_days" | "post_delivery_days" | "inactive_days";
+  enabled:
+    "quote_expiring_enabled" | "post_delivery_enabled" | "inactive_enabled" | "repurchase_enabled";
+  days: "quote_expiring_days" | "post_delivery_days" | "inactive_days" | "repurchase_days";
   label: string;
   hint: string;
   daysLabel: string;
@@ -55,6 +56,15 @@ const RULES: Rule[] = [
     daysLabel: "Dias sem comprar",
     min: 30,
     max: 730,
+  },
+  {
+    enabled: "repurchase_enabled",
+    days: "repurchase_days",
+    label: "Recompra prevista",
+    hint: "Calcula quando o cliente costuma voltar a comprar cada categoria de produto e lembra antes.",
+    daysLabel: "Dias antes da data prevista",
+    min: 1,
+    max: 60,
   },
 ];
 
