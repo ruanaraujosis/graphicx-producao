@@ -46,8 +46,12 @@ insert into public.customers (id, organization_id, name) values
   ('20000000-0000-0000-0000-0000000000c4', '10000000-0000-0000-0000-0000000000c1', 'Davi RFV'),
   ('20000000-0000-0000-0000-0000000000c5', '10000000-0000-0000-0000-0000000000c1', 'Eva RFV'),
   ('20000000-0000-0000-0000-0000000000c6', '10000000-0000-0000-0000-0000000000c1', 'Fábio RFV');
-insert into public.orders (organization_id, status, customer_name, customer_id, total, confirmed_at)
-select '10000000-0000-0000-0000-0000000000c1', 'novo', c.name, c.id, p.total, now() - p.ago * interval '1 day'
+-- O total do pedido vem dos itens (gatilho): cada pedido ganha um item do valor dele.
+-- Zeca, na gráfica B, gasta muito e não pode mexer nas faixas da A.
+insert into public.customers (id, organization_id, name) values
+  ('20000000-0000-0000-0000-0000000000c9', '10000000-0000-0000-0000-0000000000c2', 'Zeca RFV');
+create temp table t_rfv_orders on commit drop as
+select gen_random_uuid() as id, c.organization_id, c.id as customer_id, c.name, p.ago, p.total
   from (values
     ('20000000-0000-0000-0000-0000000000c1'::uuid, 5, 1000), ('20000000-0000-0000-0000-0000000000c1'::uuid, 30, 1000),
     ('20000000-0000-0000-0000-0000000000c1'::uuid, 60, 1000), ('20000000-0000-0000-0000-0000000000c1'::uuid, 90, 1000),
@@ -56,22 +60,28 @@ select '10000000-0000-0000-0000-0000000000c1', 'novo', c.name, c.id, p.total, no
     ('20000000-0000-0000-0000-0000000000c3'::uuid, 300, 1000),
     ('20000000-0000-0000-0000-0000000000c4'::uuid, 3, 100),
     ('20000000-0000-0000-0000-0000000000c5'::uuid, 100, 500), ('20000000-0000-0000-0000-0000000000c5'::uuid, 150, 500),
-    ('20000000-0000-0000-0000-0000000000c6'::uuid, 400, 500)
+    ('20000000-0000-0000-0000-0000000000c6'::uuid, 400, 500),
+    ('20000000-0000-0000-0000-0000000000c9'::uuid, 1, 100000)
   ) as p (customer_id, ago, total)
   join public.customers c on c.id = p.customer_id;
+insert into public.orders (id, organization_id, status, customer_name, customer_id, confirmed_at)
+select t.id, t.organization_id, 'novo', t.name, t.customer_id, now() - t.ago * interval '1 day'
+  from t_rfv_orders t;
+insert into public.order_items (organization_id, order_id, description, quantity, unit_price)
+select t.organization_id, t.id, 'Impressos', 1, t.total from t_rfv_orders t;
 -- Célia teve R$ 2.550 devolvidos (fica com R$ 450, abaixo da Eva).
 insert into public.order_returns (organization_id, order_id, kind, reason, refund_amount, refund_via, idempotency_key)
 select o.organization_id, o.id, 'devolucao', 'Defeito', 850, 'nenhum', gen_random_uuid()
   from public.orders o where o.customer_id = '20000000-0000-0000-0000-0000000000c3';
--- Gráfica B: um cliente que gasta muito não mexe nas faixas da A.
-insert into public.customers (id, organization_id, name) values
-  ('20000000-0000-0000-0000-0000000000c9', '10000000-0000-0000-0000-0000000000c2', 'Zeca RFV');
-insert into public.orders (organization_id, status, customer_name, customer_id, total, confirmed_at) values
-  ('10000000-0000-0000-0000-0000000000c2', 'novo', 'Zeca RFV', '20000000-0000-0000-0000-0000000000c9', 100000, now() - interval '1 day');
 -- Orçamento e cancelado não contam.
-insert into public.orders (organization_id, status, customer_name, customer_id, total, confirmed_at) values
-  ('10000000-0000-0000-0000-0000000000c1', 'orcamento', 'Bruno RFV', '20000000-0000-0000-0000-0000000000c2', 9000, now()),
-  ('10000000-0000-0000-0000-0000000000c1', 'cancelado', 'Bruno RFV', '20000000-0000-0000-0000-0000000000c2', 9000, now());
+insert into public.orders (id, organization_id, status, customer_name, customer_id, confirmed_at) values
+  ('40000000-0000-0000-0000-0000000000c1', '10000000-0000-0000-0000-0000000000c1', 'orcamento', 'Bruno RFV',
+   '20000000-0000-0000-0000-0000000000c2', now()),
+  ('40000000-0000-0000-0000-0000000000c2', '10000000-0000-0000-0000-0000000000c1', 'cancelado', 'Bruno RFV',
+   '20000000-0000-0000-0000-0000000000c2', now());
+insert into public.order_items (organization_id, order_id, description, quantity, unit_price) values
+  ('10000000-0000-0000-0000-0000000000c1', '40000000-0000-0000-0000-0000000000c1', 'Impressos', 1, 9000),
+  ('10000000-0000-0000-0000-0000000000c1', '40000000-0000-0000-0000-0000000000c2', 'Impressos', 1, 9000);
 
 -- Cálculo ------------------------------------------------------------------------------
 select is(private.crm_compute_rfv(), 6, 'a rotina classifica quem comprou nos últimos 12 meses, nas duas gráficas');
