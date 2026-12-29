@@ -2554,6 +2554,52 @@ export type Database = {
           },
         ];
       };
+      // monetary_score não é lida pela API (grant só nas outras colunas): use a RPC customer_rfv.
+      customer_scores: {
+        Row: {
+          computed_at: string;
+          customer_id: string;
+          frequency_score: number;
+          label: string;
+          monetary_score: number;
+          organization_id: string;
+          recency_score: number;
+        };
+        Insert: {
+          computed_at?: string;
+          customer_id: string;
+          frequency_score: number;
+          label: string;
+          monetary_score: number;
+          organization_id: string;
+          recency_score: number;
+        };
+        Update: {
+          computed_at?: string;
+          customer_id?: string;
+          frequency_score?: number;
+          label?: string;
+          monetary_score?: number;
+          organization_id?: string;
+          recency_score?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "customer_scores_customer_id_fkey";
+            columns: ["customer_id"];
+            isOneToOne: true;
+            referencedRelation: "customers";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "customer_scores_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       customer_segments: {
         Row: {
           created_at: string;
@@ -4114,6 +4160,16 @@ export type Database = {
       customer_overdue: {
         Args: { p_customer: string };
         Returns: { overdue_count: number; overdue_total: number; oldest_due: string | null }[];
+      };
+      customer_rfv: {
+        Args: { p_customer: string };
+        Returns: {
+          computed_at: string;
+          frequency_score: number;
+          label: string;
+          monetary_score: number | null;
+          recency_score: number;
+        }[];
       };
       customer_summary: {
         Args: { p_customer: string };

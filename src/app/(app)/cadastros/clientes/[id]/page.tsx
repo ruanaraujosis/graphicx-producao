@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requireOrg } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
+import { isRfvLabel, RFV_LABEL_HINTS, RFV_LABEL_NAMES } from "@/lib/crm/rfv";
 import { formatDocument, formatPhone } from "@/lib/documents";
 import { formatCurrency, formatDateTime, formatPercent } from "@/lib/format";
 import { daysBetween, todayIso } from "@/lib/orders/deadline";
@@ -146,6 +147,7 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
     closedTasksRes,
     templatesRes,
     forecastsRes,
+    rfvRes,
   ] = await Promise.all([
     canSummary
       ? supabase.rpc("customer_summary", { p_customer: id }).maybeSingle()
@@ -203,6 +205,10 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
           .order("next_expected_on")
           .limit(5)
       : Promise.resolve({ data: [], error: null }),
+    // Classificação RFV: a nota de valor só vem para quem vê o financeiro (o banco decide).
+    canSummary
+      ? supabase.rpc("customer_rfv", { p_customer: id }).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
   ]);
   for (const res of [
     summaryRes,
@@ -212,6 +218,7 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
     closedTasksRes,
     templatesRes,
     forecastsRes,
+    rfvRes,
   ]) {
     if (res.error) throw new Error(`Falha ao carregar o cliente: ${res.error.message}`);
   }
@@ -253,6 +260,10 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
         ]
       : [],
   );
+  const rfv =
+    rfvRes.data && isRfvLabel(rfvRes.data.label)
+      ? { ...rfvRes.data, label: rfvRes.data.label }
+      : null;
   const lastPurchaseDays = summary?.last_purchase_at
     ? daysBetween(todayIsoOf(summary.last_purchase_at), today)
     : null;
@@ -387,6 +398,25 @@ async function Cliente({ params }: { params: PageProps<"/cadastros/clientes/[id]
                   </ul>
                 ) : (
                   "Sem histórico suficiente"
+                )}
+              </Item>
+            )}
+            {canSummary && (
+              <Item label="Classificação RFV">
+                {rfv ? (
+                  <span className="flex flex-col gap-1">
+                    <span>
+                      <Pill>{RFV_LABEL_NAMES[rfv.label]}</Pill>{" "}
+                      <span className="text-muted-foreground">{RFV_LABEL_HINTS[rfv.label]}</span>
+                    </span>
+                    <span className="text-muted-foreground">
+                      Recência {rfv.recency_score}, frequência {rfv.frequency_score}
+                      {rfv.monetary_score !== null ? `, valor ${rfv.monetary_score}` : ""} (de 1 a
+                      5, últimos 12 meses; atualizado em {formatDateTime(rfv.computed_at)})
+                    </span>
+                  </span>
+                ) : (
+                  "Sem compras nos últimos 12 meses"
                 )}
               </Item>
             )}
