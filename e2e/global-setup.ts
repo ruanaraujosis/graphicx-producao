@@ -142,7 +142,21 @@ export default async function globalSetup(config: FullConfig) {
       await page.getByLabel("E-mail ou usuário").fill(PERSONAS[key].username);
       await page.getByLabel("Senha", { exact: true }).fill(passwords[key]);
       await page.getByRole("button", { name: "Entrar" }).click();
-      await page.waitForURL(/\/inicio/, { timeout: 60_000 });
+      try {
+        await page.waitForURL(/\/inicio/, { timeout: 60_000 });
+      } catch (error) {
+        // Mostra onde o login parou (tela e aviso), sem a senha.
+        const alerts = await page.getByRole("alert").allInnerTexts();
+        const heading = await page
+          .getByRole("heading", { level: 1 })
+          .first()
+          .innerText()
+          .catch(() => "");
+        throw new Error(
+          `Login de ${PERSONAS[key].username} não chegou ao Início: ${page.url()} · título "${heading}" · avisos ${JSON.stringify(alerts)}`,
+          { cause: error },
+        );
+      }
       await context.storageState({ path: storageStatePath(key) });
       await context.close();
     }
