@@ -4,6 +4,8 @@ const PORT = Number(process.env.PORT ?? 3000);
 
 export default defineConfig({
   testDir: "./e2e",
+  // Gráfica de teste e sessões das pessoas para os E2E logados (só com o Supabase local).
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
