@@ -218,8 +218,10 @@ web3 = 30
 # secret = ""
 
 [auth.email]
-# Allow/disallow new user signups via email to your project.
-enable_signup = false
+# No Supabase local, `false` aqui desliga o login por e-mail inteiro (não só o cadastro). O
+# cadastro novo continua bloqueado pelo `enable_signup = false` de [auth]: as contas são
+# criadas pela equipe (chave secreta), como na produção.
+enable_signup = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
