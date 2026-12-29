@@ -129,6 +129,25 @@ export default async function globalSetup(config: FullConfig) {
     { stdio: "inherit", env: process.env },
   );
 
+  // Conferência direta no Auth: separa problema da conta de problema da tela de login.
+  const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (publishable) {
+    for (const key of Object.keys(PERSONAS) as PersonaKey[]) {
+      const client = createClient<Database>(url, publishable, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error } = await client.auth.signInWithPassword({
+        email: usernameToEmail(PERSONAS[key].username),
+        password: passwords[key],
+      });
+      if (error) {
+        throw new Error(
+          `O Auth recusou ${PERSONAS[key].username}: ${error.status ?? "?"} ${error.code ?? ""} ${error.message}`,
+        );
+      }
+    }
+  }
+
   // 4. Login de cada pessoa pela tela, como a equipe faz; a sessão fica para os testes.
   const baseURL = config.projects[0]?.use.baseURL;
   if (!baseURL) throw new Error("baseURL não configurada no Playwright.");
