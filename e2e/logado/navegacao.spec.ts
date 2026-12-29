@@ -59,9 +59,10 @@ test.describe("atendimento", () => {
 test.describe("produção", () => {
   test.use({ storageState: storageStatePath("producao") });
 
-  test("vê o quadro da produção e não vê as vendas", async ({ page }) => {
+  test("vê o quadro da produção e não vê o financeiro", async ({ page }) => {
     await expectScreenOk(page, "/pcp");
-    await page.goto("/vendas");
+    // Vendas abre com pedidos.ver (venda também é pedido); o financeiro, não.
+    await page.goto("/financeiro");
     await expect(page).toHaveURL(/\/inicio/);
   });
 });
