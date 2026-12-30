@@ -97,3 +97,39 @@ test("orçamento: proposta enviada e aceita pelo cliente vira pedido", async ({ 
   await expect(page.getByText("Aguardando Arte").first()).toBeVisible();
   await expect(page.getByText(/Proposta v1 aceita por Cliente do Teste/).first()).toBeVisible();
 });
+
+test("desconto acima do limite pede a liberação do gerente; devolução parcial", async ({
+  page,
+}) => {
+  await page.goto("/vendas/nova");
+  const search = page.getByRole("combobox", { name: "Buscar produto" });
+  await search.fill("DEMO-CAN-BR-325");
+  await search.press("Enter");
+  await page.getByRole("button", { name: "Mais um" }).click();
+
+  // R$ 16,00 em R$ 79,80 passa dos 15% do vendedor e fica dentro dos 30% com liberação.
+  await page.getByLabel("Desconto (R$)").fill("16,00");
+  await page.getByRole("button", { name: "Pedir liberação do gerente" }).click();
+  const dialog = page.getByRole("dialog", { name: "Liberação do gerente" });
+  await dialog.getByLabel("E-mail ou usuário do gerente").fill("gil.gerente");
+  await dialog.getByLabel("Senha do gerente").fill(passwordOf("gerente"));
+  await dialog.getByRole("button", { name: "Liberar desconto" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Liberado por Gil Gerente/)).toBeVisible();
+
+  await pickPayment(page);
+  await page.getByRole("button", { name: "Finalizar venda" }).click();
+  await expect(page.getByText(/Venda #\d+ lançada/).first()).toBeVisible();
+  await expect(page.getByText(/R\$\s?63,80/).first()).toBeVisible();
+
+  // Devolve 1 das 2 canecas.
+  await page.getByRole("link", { name: "Ver venda" }).click();
+  await page.getByRole("button", { name: "Devolver itens" }).click();
+  const ret = page.getByRole("dialog", { name: "Devolução" });
+  await ret.getByRole("textbox").first().fill("1");
+  await ret.getByLabel("Motivo").fill("Teste automático de devolução");
+  await ret.getByLabel("Sua senha (confirmação)").fill(passwordOf("gerente"));
+  await ret.getByRole("button", { name: "Registrar devolução" }).click();
+  await expect(ret).toBeHidden();
+  await expect(page.getByText("Devolução registrada", { exact: false }).first()).toBeVisible();
+});
