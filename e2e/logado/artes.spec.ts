@@ -53,6 +53,8 @@ async function sendProof(page: Page, name: string, color: [number, number, numbe
 }
 
 test("arte: cliente envia arquivo, pede alteração e aprova a v2", async ({ page, browser }) => {
+  // Fluxo longo: dois envios de prova com marca d'água e três telas do cliente.
+  test.setTimeout(120_000);
   const customer = `Arte E2E ${Math.random().toString(36).slice(2, 7)}`;
   await page.goto("/pedidos/novo");
   await page.getByLabel("Nome do cliente").fill(customer);
