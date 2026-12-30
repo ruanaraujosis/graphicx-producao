@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -20,17 +21,22 @@ export async function rateLimitHit(
   windowSeconds: number,
 ): Promise<RateLimit> {
   try {
-    const { data, error } = await createAdminClient().rpc("rate_limit_hit", {
-      p_key: key,
-      p_limit: limit,
-      p_window_seconds: windowSeconds,
-    });
-    if (error || typeof data !== "boolean") {
-      console.error("[limite] rate_limit_hit falhou", key.split(":")[0], error?.message);
+    const { data } = await createAdminClient()
+      .rpc("rate_limit_hit", {
+        p_key: key,
+        p_limit: limit,
+        p_window_seconds: windowSeconds,
+      })
+      // Lança em vez de devolver o erro: assim o fim de uma pré-renderização chega ao Next.
+      .throwOnError();
+    if (typeof data !== "boolean") {
+      console.error("[limite] rate_limit_hit falhou", key.split(":")[0], "resposta inesperada");
       return "erro";
     }
     return data ? "ok" : "limite";
   } catch (e) {
+    // Pré-renderização encerrada pelo Next: não é falha do banco; o Next descarta esse resultado.
+    unstable_rethrow(e);
     console.error("[limite] rate_limit_hit falhou", key.split(":")[0], e);
     return "erro";
   }
@@ -43,17 +49,22 @@ export async function rateLimitBlocked(
   windowSeconds: number,
 ): Promise<RateLimit> {
   try {
-    const { data, error } = await createAdminClient().rpc("rate_limit_blocked", {
-      p_key: key,
-      p_limit: limit,
-      p_window_seconds: windowSeconds,
-    });
-    if (error || typeof data !== "boolean") {
-      console.error("[limite] rate_limit_blocked falhou", key.split(":")[0], error?.message);
+    const { data } = await createAdminClient()
+      .rpc("rate_limit_blocked", {
+        p_key: key,
+        p_limit: limit,
+        p_window_seconds: windowSeconds,
+      })
+      // Lança em vez de devolver o erro: assim o fim de uma pré-renderização chega ao Next.
+      .throwOnError();
+    if (typeof data !== "boolean") {
+      console.error("[limite] rate_limit_blocked falhou", key.split(":")[0], "resposta inesperada");
       return "erro";
     }
     return data ? "limite" : "ok";
   } catch (e) {
+    // Pré-renderização encerrada pelo Next: não é falha do banco; o Next descarta esse resultado.
+    unstable_rethrow(e);
     console.error("[limite] rate_limit_blocked falhou", key.split(":")[0], e);
     return "erro";
   }
