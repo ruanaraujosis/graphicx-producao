@@ -184,7 +184,12 @@ export function Board({
       </div>
 
       {/* Tablet e computador: colunas com arrastar e soltar */}
-      <div className="-mx-4 hidden overflow-x-auto px-4 pb-4 md:-mx-8 md:block md:px-8">
+      <div
+        tabIndex={0}
+        aria-label="Quadro da produção"
+        role="region"
+        className="-mx-4 hidden overflow-x-auto px-4 pb-4 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:-mx-8 md:block md:px-8"
+      >
         <div className="flex w-max gap-3">
           {columns.map((c) => {
             const allowed = dragging ? canSetStatus(permissions, dragging.status, c.status) : false;

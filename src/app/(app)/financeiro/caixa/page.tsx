@@ -101,7 +101,10 @@ async function Caixa({ searchParams }: { searchParams: Params }) {
           Nenhuma entrada ou saída neste mês.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+        <div
+          tabIndex={0}
+          className="overflow-x-auto rounded-2xl border bg-card shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>

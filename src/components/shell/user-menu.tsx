@@ -50,11 +50,11 @@ export function UserMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:px-2"
-        aria-label={`Menu de ${fullName}`}
-      >
-        <Avatar className="size-9">
+      <DropdownMenuTrigger className="flex min-h-11 items-center gap-2.5 rounded-xl px-1.5 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 md:px-2">
+        {/* No celular só aparecem as iniciais: o nome vai para o leitor de tela. No computador,
+            o nome visível já é o nome do botão (a regra é o texto visível fazer parte dele). */}
+        <span className="sr-only md:hidden">Menu de {fullName}</span>
+        <Avatar className="size-9" aria-hidden>
           <AvatarFallback className="bg-primary text-sm font-semibold text-primary-foreground">
             {initials(fullName)}
           </AvatarFallback>

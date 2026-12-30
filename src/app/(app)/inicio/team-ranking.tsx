@@ -12,7 +12,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import type { MemberStats } from "@/lib/orders/ranking";
 
@@ -130,15 +129,23 @@ export function TeamRankingTable({
         <h2 id="ranking" className="font-heading text-base font-semibold">
           Ranking da equipe
         </h2>
-        <Tabs value={periodKey} onValueChange={setPeriodKey}>
-          <TabsList variant="line">
-            {periods.map((p) => (
-              <TabsTrigger key={p.key} value={p.key} className="min-h-11 md:min-h-8">
-                {p.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {/* Botões de período (não são abas: o conteúdo é o mesmo ranking, só muda o período). */}
+        <div role="group" aria-label="Período do ranking" className="flex gap-1">
+          {periods.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={periodKey === p.key}
+              onClick={() => setPeriodKey(p.key)}
+              className={cn(
+                "min-h-11 border-b-2 px-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-8",
+                periodKey === p.key ? "border-primary text-foreground" : "border-transparent",
+              )}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {rows.length === 0 ? (
@@ -153,11 +160,14 @@ export function TeamRankingTable({
                   <TableHead className="w-14 text-xs tracking-wide uppercase">#</TableHead>
                   <TableHead className="text-xs tracking-wide uppercase">Pessoa</TableHead>
                   {visible.map((c) => (
-                    <TableHead key={c.key} className="text-right">
+                    <TableHead
+                      key={c.key}
+                      className="text-right"
+                      aria-sort={sortKey === c.key ? "descending" : undefined}
+                    >
                       <button
                         type="button"
                         onClick={() => setSortKey(c.key)}
-                        aria-sort={sortKey === c.key ? "descending" : undefined}
                         className={cn(
                           "inline-flex items-center gap-1 text-xs tracking-wide uppercase hover:text-foreground",
                           sortKey === c.key && "text-foreground",

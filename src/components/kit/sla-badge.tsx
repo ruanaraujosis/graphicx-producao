@@ -107,6 +107,7 @@ export function SlaBadge({
         className,
       )}
       title={`SLA: ${SLA_LABELS[sla.state]} — ${text}`}
+      role="img"
       aria-label={`SLA ${sla.percent === null ? "sem prazo" : `${formatPct(sla.percent)}`}, ${text}`}
     >
       <Icon className={large ? "size-5" : "size-3.5"} aria-hidden />

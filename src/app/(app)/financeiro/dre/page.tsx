@@ -109,7 +109,10 @@ async function Dre({ searchParams }: { searchParams: Params }) {
       </ul>
 
       {/* Computador: tabela meses × linhas. */}
-      <div className="hidden overflow-x-auto rounded-2xl border bg-card shadow-sm lg:block">
+      <div
+        tabIndex={0}
+        className="hidden overflow-x-auto rounded-2xl border bg-card shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 lg:block"
+      >
         <table className="w-full text-sm">
           <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
             <tr>

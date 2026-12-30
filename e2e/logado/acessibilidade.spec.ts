@@ -9,11 +9,11 @@ import { loggedInEnabled, storageStatePath, type PersonaKey } from "../support/p
 test.skip(!loggedInEnabled(), "Precisa do Supabase local do CI (veja e2e/global-setup.ts).");
 
 const SCREENS: Record<PersonaKey, string[]> = {
+  // /pedidos/venda-rapida e /relatorios só redirecionam (para /vendas/nova e /relatorios/vendas).
   gerente: [
     "/inicio",
     "/pedidos",
     "/pedidos/novo",
-    "/pedidos/venda-rapida",
     "/vendas",
     "/vendas/nova",
     "/artes",
@@ -32,7 +32,6 @@ const SCREENS: Record<PersonaKey, string[]> = {
     "/cadastros/fornecedores",
     "/cadastros/pagamentos",
     "/cadastros/precos",
-    "/relatorios",
     "/relatorios/os",
     "/relatorios/sla",
     "/relatorios/vendas",
