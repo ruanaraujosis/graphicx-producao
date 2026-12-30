@@ -7,6 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { ALL_PERMISSIONS, SENSITIVE_PERMISSIONS } from "../src/lib/auth/permissions";
 import { usernameToEmail } from "../src/lib/auth/username";
 import type { Database } from "../src/lib/supabase/database.types";
+import { freshTotp } from "./support/totp";
 import {
   E2E_ORG,
   PERSONAS,
@@ -83,6 +84,7 @@ export default async function globalSetup(config: FullConfig) {
 
   // 2. Pessoas, com senha sorteada nesta execução.
   const passwords = {} as Record<PersonaKey, string>;
+  const mfa: Partial<Record<PersonaKey, { secret: string; usedWindow: number }>> = {};
   for (const [key, persona] of Object.entries(PERSONAS) as [
     PersonaKey,
     (typeof PERSONAS)[PersonaKey],
@@ -123,6 +125,36 @@ export default async function globalSetup(config: FullConfig) {
       active: true,
     });
     if (member.error) throw member.error;
+
+    // MFA: cadastra um fator novo e guarda o segredo só na memória desta execução.
+    if (persona.mfa) {
+      const { data: factors } = await db.auth.admin.mfa.listFactors({ userId });
+      for (const factor of factors?.factors ?? []) {
+        const { error } = await db.auth.admin.mfa.deleteFactor({ id: factor.id, userId });
+        if (error) throw error;
+      }
+      const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      if (!publishableKey) throw new Error("Chave publishable ausente para cadastrar o MFA.");
+      const client = createClient<Database>(url, publishableKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const signIn = await client.auth.signInWithPassword({
+        email: usernameToEmail(persona.username),
+        password,
+      });
+      if (signIn.error) throw signIn.error;
+      const enrolled = await client.auth.mfa.enroll({ factorType: "totp" });
+      if (enrolled.error) throw enrolled.error;
+      const secret = enrolled.data.totp.secret;
+      const first = await freshTotp(secret, null);
+      const verified = await client.auth.mfa.challengeAndVerify({
+        factorId: enrolled.data.id,
+        code: first.code,
+      });
+      if (verified.error) throw verified.error;
+      await client.auth.signOut({ scope: "local" });
+      mfa[key] = { secret, usedWindow: first.window };
+    }
   }
 
   // 3. Produtos, insumos, fichas técnicas e estoque inicial (o mesmo script do banco de testes).
@@ -178,6 +210,13 @@ export default async function globalSetup(config: FullConfig) {
       await page.getByLabel("E-mail ou usuário").fill(PERSONAS[key].username);
       await page.getByLabel("Senha", { exact: true }).fill(passwords[key]);
       await page.getByRole("button", { name: "Entrar" }).click();
+      const factor = mfa[key];
+      if (factor) {
+        await page.waitForURL(/\/mfa/, { timeout: 60_000 });
+        const { code } = await freshTotp(factor.secret, factor.usedWindow);
+        await page.getByLabel("Código de 6 dígitos").fill(code);
+        await page.getByRole("button", { name: "Verificar" }).click();
+      }
       try {
         await page.waitForURL(/\/inicio/, { timeout: 60_000 });
       } catch (error) {
