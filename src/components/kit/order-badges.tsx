@@ -8,7 +8,7 @@ const TONE_CLASSES = {
   info: "bg-info-soft text-info",
   warning: "bg-warning-soft text-warning",
   primary: "bg-primary/10 text-primary",
-  teal: "bg-brand-teal/12 text-brand-teal",
+  teal: "bg-secondary text-secondary-foreground",
   success: "bg-success-soft text-success",
   danger: "bg-destructive/10 text-destructive",
 } as const;

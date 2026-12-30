@@ -103,7 +103,10 @@ export function Heatmap({ cells }: { cells: SalesReport["heatmap"] }) {
   const { matrix, max } = heatmapMatrix(cells);
   return (
     <figure className="flex flex-col gap-3">
-      <div className="overflow-x-auto">
+      <div
+        tabIndex={0}
+        className="overflow-x-auto rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
         <table className="border-separate border-spacing-0.5 text-[11px] text-muted-foreground">
           <caption className="sr-only">Pedidos por dia da semana (linhas) e hora (colunas)</caption>
           <thead>

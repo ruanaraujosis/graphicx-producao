@@ -104,7 +104,7 @@ export function SlaSettingsForm({
         </section>
 
         <section
-          className={cn("rounded-2xl border bg-card p-5 shadow-sm", !business && "opacity-70")}
+          className={cn("rounded-2xl border p-5 shadow-sm", business ? "bg-card" : "bg-muted/40")}
         >
           <h2 className="mb-1 font-heading text-lg font-semibold">Expediente</h2>
           <p className="mb-4 text-sm text-muted-foreground">

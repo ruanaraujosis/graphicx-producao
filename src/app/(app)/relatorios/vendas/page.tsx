@@ -267,7 +267,10 @@ async function Relatorio({ searchParams }: { searchParams: Params }) {
             ]}
           />
           {r.roles.length > 1 && (
-            <div className="mt-4 overflow-x-auto rounded-xl border">
+            <div
+              tabIndex={0}
+              className="mt-4 overflow-x-auto rounded-xl border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
               <table className="w-full text-sm">
                 <caption className="sr-only">Vendas por equipe (perfil)</caption>
                 <thead className="bg-muted text-left">
