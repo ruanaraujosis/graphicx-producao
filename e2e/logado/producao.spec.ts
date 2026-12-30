@@ -28,7 +28,8 @@ async function cardIn(page: Page, stage: string, customer: string) {
     const picker = page.getByRole("combobox", { name: "Etapa" });
     await picker.click();
     await page.getByRole("option", { name: new RegExp(`^${stage} \\(`) }).click();
-    return page.locator("article").filter({ hasText: customer });
+    // O quadro do computador também está na página, escondido: só o cartão visível conta.
+    return page.locator("article").filter({ hasText: customer }).filter({ visible: true });
   }
   return page.getByRole("region", { name: stage }).locator("article").filter({ hasText: customer });
 }
