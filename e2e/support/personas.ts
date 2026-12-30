@@ -31,3 +31,14 @@ export function storageStatePath(persona: PersonaKey) {
 export function loggedInEnabled() {
   return process.env.E2E_LOGADO === "1";
 }
+
+/** Variável (só na memória da execução) com a senha sorteada da pessoa. */
+export function passwordEnv(persona: PersonaKey) {
+  return `E2E_SENHA_${persona.toUpperCase()}`;
+}
+
+export function passwordOf(persona: PersonaKey) {
+  const value = process.env[passwordEnv(persona)];
+  if (!value) throw new Error(`Senha de teste de ${persona} indisponível.`);
+  return value;
+}
