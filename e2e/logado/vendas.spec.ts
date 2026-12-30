@@ -28,9 +28,9 @@ test("venda no balcão: lança, baixa o estoque e pode ser cancelada", async ({ 
 
   await pickPayment(page);
   await page.getByRole("button", { name: "Finalizar venda" }).click();
-  await expect(page.getByText(/Venda #\d+ lançada/)).toBeVisible();
+  await expect(page.getByText(/Venda #\d+ lançada/).first()).toBeVisible();
   await expect(page.getByText(/R\$\s?79,80/).first()).toBeVisible();
-  await expect(page.getByText(/estoque baixado/)).toBeVisible();
+  await expect(page.getByText(/estoque baixado/).first()).toBeVisible();
 
   await page.getByRole("link", { name: "Ver venda" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Pedido");
@@ -43,7 +43,7 @@ test("venda no balcão: lança, baixa o estoque e pode ser cancelada", async ({ 
   await dialog.getByLabel("Sua senha (confirmação)").fill(passwordOf("gerente"));
   await dialog.getByRole("button", { name: "Cancelar venda" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/^Cancelado:/)).toBeVisible();
+  await expect(page.getByText(/^Cancelado:/).first()).toBeVisible();
 });
 
 test("orçamento: proposta enviada e aceita pelo cliente vira pedido", async ({ page, browser }) => {
@@ -89,11 +89,11 @@ test("orçamento: proposta enviada e aceita pelo cliente vira pedido", async ({ 
   const confirm = clientPage.getByRole("dialog", { name: "Aceitar a proposta?" });
   await confirm.getByLabel("Seu nome").fill("Cliente do Teste");
   await confirm.getByRole("button", { name: "Confirmar aceite" }).click();
-  await expect(clientPage.getByText("Proposta aceita")).toBeVisible();
+  await expect(clientPage.getByText("Proposta aceita").first()).toBeVisible();
   await client.close();
 
   // A equipe vê o orçamento virar pedido (com arte, vai para Aguardando Arte).
   await page.reload();
   await expect(page.getByText("Aguardando Arte").first()).toBeVisible();
-  await expect(page.getByText(/Proposta v1 aceita por Cliente do Teste/)).toBeVisible();
+  await expect(page.getByText(/Proposta v1 aceita por Cliente do Teste/).first()).toBeVisible();
 });
