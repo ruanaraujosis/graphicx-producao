@@ -7,7 +7,13 @@ import { createClient } from "@supabase/supabase-js";
 import { ALL_PERMISSIONS, SENSITIVE_PERMISSIONS } from "../src/lib/auth/permissions";
 import { usernameToEmail } from "../src/lib/auth/username";
 import type { Database } from "../src/lib/supabase/database.types";
-import { E2E_ORG, PERSONAS, storageStatePath, type PersonaKey } from "./support/personas";
+import {
+  E2E_ORG,
+  PERSONAS,
+  passwordEnv,
+  storageStatePath,
+  type PersonaKey,
+} from "./support/personas";
 
 /**
  * Prepara os E2E logados: gráfica de teste, pessoas e dados de demonstração no Supabase
@@ -83,6 +89,8 @@ export default async function globalSetup(config: FullConfig) {
   ][]) {
     const password = `E2e-${randomBytes(12).toString("base64url")}`;
     passwords[key] = password;
+    // Só na memória desta execução: os testes pedem a senha para confirmar ações (cancelar venda).
+    process.env[passwordEnv(key)] = password;
     const { data: existing } = await db
       .from("profiles")
       .select("id")
