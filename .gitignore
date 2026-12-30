@@ -45,6 +45,8 @@ supabase/.env
 coverage/
 playwright-report/
 test-results/
+# Sessões das pessoas de teste dos E2E logados
+e2e/.auth/
 blob-report/
 
 # Logs
