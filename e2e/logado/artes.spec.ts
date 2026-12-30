@@ -75,13 +75,11 @@ test("arte: cliente envia arquivo, pede alteração e aprova a v2", async ({ pag
   const clientPage = await client.newPage();
   await clientPage.goto(url);
   await expect(clientPage.getByRole("heading", { level: 1 })).toBeVisible();
-  await clientPage
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: "logo-cliente.png",
-      mimeType: "image/png",
-      buffer: png(64, 64, [0, 90, 200]),
-    });
+  await clientPage.locator('input[type="file"]').setInputFiles({
+    name: "logo-cliente.png",
+    mimeType: "image/png",
+    buffer: png(64, 64, [0, 90, 200]),
+  });
   await clientPage.getByRole("button", { name: "Enviar 1 arquivo(s)" }).click();
   await expect(clientPage.getByText("Arquivo enviado!").first()).toBeVisible({ timeout: 30_000 });
 
