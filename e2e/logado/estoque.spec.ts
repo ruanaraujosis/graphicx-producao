@@ -95,6 +95,7 @@ test("estoque: entrada, perda, inventário e baixa pela ficha técnica", async (
   // Tudo no histórico, com o motivo.
   await page.goto("/estoque/movimentacoes");
   for (const note of ["E2E Entrada (compra)", "E2E Perda"]) {
-    await expect(page.getByText(note).first()).toBeVisible();
+    // A lista tem versão em tabela e em cartão (uma fica escondida conforme a tela).
+    await expect(page.getByText(note).filter({ visible: true }).first()).toBeVisible();
   }
 });
