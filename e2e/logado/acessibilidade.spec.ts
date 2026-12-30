@@ -79,11 +79,13 @@ for (const scheme of ["light", "dark"] as const) {
     test.describe("ficha do pedido", () => {
       test.use({ storageState: storageStatePath("gerente") });
       test("/pedidos/[id] sem violações WCAG A/AA", async ({ page }) => {
-        await page.goto("/pedidos");
-        const link = page.locator('a[href^="/pedidos/"]').filter({ hasText: /#\d+/ }).first();
-        const href = await link.getAttribute("href");
-        test.skip(!href, "Nenhum pedido criado ainda nesta execução.");
-        await page.goto(href!);
+        // Cria o próprio pedido (com arte, para a ficha mostrar também o bloco da arte).
+        await page.goto("/pedidos/novo");
+        await page.getByLabel("Nome do cliente").fill("Acessibilidade E2E");
+        await page.getByRole("combobox", { name: "Adicionar produto" }).fill("DEMO-CV-100");
+        await page.getByRole("option").first().click();
+        await page.getByRole("button", { name: "Criar pedido" }).click();
+        await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
         await page.waitForLoadState("networkidle");
         expect(await audit(page)).toEqual([]);
       });

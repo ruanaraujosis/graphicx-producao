@@ -43,6 +43,8 @@ function Position({ index }: { index: number }) {
         "flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums",
         PODIUM[index] ?? "bg-muted text-muted-foreground",
       )}
+      // Como imagem, o rótulo é permitido (o 1º lugar mostra só o troféu).
+      role="img"
       aria-label={`${index + 1}º lugar`}
     >
       {index === 0 ? <Trophy className="size-4" aria-hidden /> : index + 1}
