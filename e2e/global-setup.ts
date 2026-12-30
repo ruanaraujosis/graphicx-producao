@@ -137,6 +137,15 @@ export default async function globalSetup(config: FullConfig) {
     { stdio: "inherit", env: process.env },
   );
 
+  // TV da produção (criar pela tela exige MFA): o token fica só na memória desta execução.
+  const tv = await db
+    .from("tv_devices")
+    .insert({ organization_id: org.id, name: "TV E2E" })
+    .select("token")
+    .single();
+  if (tv.error) throw tv.error;
+  process.env.E2E_TV_TOKEN = tv.data.token;
+
   // Conferência direta no Auth: separa problema da conta de problema da tela de login.
   const publishable = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (publishable) {
