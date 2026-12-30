@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { OrderStatus } from "@/lib/orders/status";
 import type { SalesChannel } from "@/lib/catalog/pricing";
@@ -37,9 +38,14 @@ export function isTvToken(token: string) {
  */
 export async function loadTvSnapshot(token: string): Promise<TvSnapshot | null> {
   if (!isTvToken(token)) return null;
-  const { data, error } = await createAdminClient().rpc("tv_snapshot", { p_token: token });
-  if (error) {
-    console.error("[tv] tv_snapshot falhou", error.code ?? "", error.message);
+  let data: unknown;
+  try {
+    // Lança em vez de devolver o erro: assim o fim de uma pré-renderização chega ao Next.
+    ({ data } = await createAdminClient().rpc("tv_snapshot", { p_token: token }).throwOnError());
+  } catch (e) {
+    unstable_rethrow(e);
+    const err = e as { code?: string; message?: string };
+    console.error("[tv] tv_snapshot falhou", err.code ?? "", err.message ?? String(e));
     throw new Error("Painel da TV indisponível no momento.");
   }
   if (!data) return null;

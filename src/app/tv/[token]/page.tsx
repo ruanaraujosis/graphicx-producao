@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { MonitorX } from "lucide-react";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { loadTvSnapshot } from "./data";
 import { ForgetTv } from "./forget-tv";
@@ -29,6 +30,8 @@ async function Painel({ params }: { params: PageProps<"/tv/[token]">["params"] }
   try {
     snapshot = await loadTvSnapshot(token);
   } catch (e) {
+    // Fim de uma pré-renderização: volta ao Next (não é falha do banco).
+    unstable_rethrow(e);
     console.error(
       "[tv] painel não carregado; tentando de novo",
       e instanceof Error ? e.message : e,

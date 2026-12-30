@@ -23,8 +23,9 @@ async function newOrderWithoutArt(page: Page, customer: string) {
 
 /** Cartão do pedido no quadro; no celular escolhe antes a etapa (uma coluna por vez). */
 async function cardIn(page: Page, stage: string, customer: string) {
-  const picker = page.getByRole("combobox", { name: "Etapa" });
-  if (await picker.isVisible()) {
+  // Abaixo de 768px o quadro mostra uma coluna por vez, com o seletor de etapa.
+  if ((page.viewportSize()?.width ?? 1280) < 768) {
+    const picker = page.getByRole("combobox", { name: "Etapa" });
     await picker.click();
     await page.getByRole("option", { name: new RegExp(`^${stage} \\(`) }).click();
     return page.locator("article").filter({ hasText: customer });
